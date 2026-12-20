@@ -57,8 +57,9 @@ TOOLS = [tool("search_categories", Search), tool("get_line_context", Context)]
 
 
 def totals(ledger):
+    # DynamoDB returns Decimal numbers even for integral usage counters.
     return tuple(
-        None if any(call[k] is None for call in ledger) else sum(call[k] for call in ledger)
+        None if any(call[k] is None for call in ledger) else sum(int(call[k]) for call in ledger)
         for k in ("input", "output")
     )
 
@@ -122,7 +123,10 @@ def classify(
     if not 1 <= len(lines) <= 12 or "instruction_like_text" in doc.Issues:
         return hold("model_input_review")
     while len(ledger) < LIMIT and clock() - start < 55:
-        if len(json.dumps(messages)) > 12000 or sum(v or 0 for v in totals(ledger)) >= 16000:
+        if (
+            len(json.dumps(messages)) > 12000
+            or sum(int(call[k] or 0) for call in ledger for k in ("input", "output")) >= 16000
+        ):
             break
         before = clock()
         call: dict = {

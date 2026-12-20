@@ -23,16 +23,16 @@ def store():
             BillingMode="PAY_PER_REQUEST",
             KeySchema=schema("pk", "sk"),
             AttributeDefinitions=[
-                {"AttributeName": name, "AttributeType": "S"}
-                for name in ("pk", "sk", "owner", "sort", "scope_status")
+                {"AttributeName": name, "AttributeType": "N" if name == "due" else "S"}
+                for name in ("pk", "sk", "owner", "sort", "scope_status", "pending", "due")
             ],
             GlobalSecondaryIndexes=[
                 {
                     "IndexName": name,
-                    "KeySchema": schema(name, "sort"),
+                    "KeySchema": schema(name, "due" if name == "pending" else "sort"),
                     "Projection": {"ProjectionType": "ALL"},
                 }
-                for name in ("owner", "scope_status")
+                for name in ("owner", "scope_status", "pending")
             ],
         )
         yield Cloud(db, s3, "test", "demo-receipts")

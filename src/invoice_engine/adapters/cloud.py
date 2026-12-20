@@ -15,6 +15,7 @@ from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
 from invoice_engine.domain.money import reconcile
 
+from .bedrock import PROMPT_VERSION
 from .local import Conflict, now
 
 
@@ -136,6 +137,8 @@ class Cloud:
                 "created": stamp,
                 "sort": stamp + "#" + jid,
                 "mode": mode,
+                "prompt": PROMPT_VERSION,
+                "extraction_version": "textract-expense-v1",
                 "digest": content,
                 "policy": policy.raw.decode(),
                 "catalog": policy.version,
@@ -277,11 +280,13 @@ class Cloud:
                     }
                 )
             )
-        job.update(version=v, facts=facts, usage=usage, error=None)
+        candidate = dict(job, version=v, facts=facts, usage=usage, error=None)
         details = {"version": v, "issues": result.Issues}
         if edit:
             details.update(actor=job["owner"], **edit.model_dump())
-        self.save(job, result.Status, extra=extra, details=details)
+        self.save(candidate, result.Status, extra=extra, details=details)
+        job.clear()
+        job.update(candidate)
         return result
 
     def review(self, owner, jid, edit, preview=False):

@@ -15,7 +15,13 @@ from botocore.exceptions import BotoCoreError, ClientError
 from mangum import Mangum
 from PIL import Image
 
-from invoice_engine.adapters.bedrock import ProviderError, classify, configured, totals
+from invoice_engine.adapters.bedrock import (
+    PROMPT_VERSION,
+    ProviderError,
+    classify,
+    configured,
+    totals,
+)
 from invoice_engine.adapters.cloud import Cloud, pack, unpack
 from invoice_engine.adapters.expense import normalize, pages
 from invoice_engine.adapters.local import Conflict
@@ -53,7 +59,8 @@ def dispatch(event, context):
         response = store.db.query(
             TableName=store.table,
             IndexName="pending",
-            KeyConditionExpression="pending=:p AND due<=:d",
+            KeyConditionExpression="#pending=:p AND #due<=:d",
+            ExpressionAttributeNames={"#pending": "pending", "#due": "due"},
             ExpressionAttributeValues=pack({":p": "work", ":d": int(time.time())}),
             Limit=25,
         )
@@ -124,6 +131,9 @@ def advance(store, job, textract, model_factory=configured):
         doc = normalize(results)
         path = f"results/{jid}/ocr-{job['generation']}"
         store.blob(path + ".raw", json.dumps(results).encode())
+        job["pages"] = max(
+            (r.get("DocumentMetadata", {}).get("Pages", 0) for r in results), default=0
+        )
         job["extracted"] = store.blob(path, doc.model_dump_json().encode())
         job["attempt"] = 0
         store.save(job, "CLASSIFYING", delay=0)
@@ -133,11 +143,16 @@ def advance(store, job, textract, model_factory=configured):
     ledger = list(job.get("ledger", []))
 
     def meter(call):
+        call["attempt"] = int(job["attempt"])
         job.setdefault("ledger", []).append(call)
         store.save(job, "CLASSIFYING", delay=150, details=call)
 
     if not job.get("classified"):
+        if job.get("prompt") != PROMPT_VERSION:
+            return fail(store, job, "prompt_version_unavailable")
         runtime, model_id, region = model_factory()
+        if any((call["model"], call["region"]) != (model_id, region) for call in ledger):
+            return fail(store, job, "model_version_unavailable")
         doc = classify(doc, policy, runtime, model_id, region, ledger, meter)
         job["classified"] = store.blob(
             f"results/{jid}/decision-{job['generation']}", doc.model_dump_json().encode()
@@ -166,7 +181,11 @@ def process(store, message, textract, model_factory=configured):
         return
     if job["attempt"] >= 3:
         return fail(store, job, "attempts_exhausted")
-    job["attempt"] += 1
+    started = time.monotonic()
+    calls_before = len(job.get("ledger", []))
+    attempt = int(job["attempt"]) + 1
+    job["attempt"] = attempt
+    job["error"] = None
     job["running"] = True
     try:
         store.save(job, "CLASSIFYING" if job.get("extracted") else "EXTRACTING", delay=150)
@@ -180,14 +199,44 @@ def process(store, message, textract, model_factory=configured):
         if job["attempt"] >= 3:
             fail(store, job, "provider_unavailable")
         else:
+            job["error"] = "provider_unavailable"
             store.save(job, "RETRY_PENDING", delay=random.randint(10, 45))
     finally:
+        # Report only this delivery's usage, so callbacks do not inflate billing estimates.
+        calls = job.get("ledger", [])[calls_before:]
+        metrics = {
+            "DurationMs": round(1000 * (time.monotonic() - started)),
+            "Calls": len(calls),
+            "Reviews": int(job["status"] == "NEEDS_REVIEW"),
+            "Failures": int(job["status"] == "FAILED"),
+            "Completions": int(job["status"] == "COMPLETED"),
+            "Retries": int(job["status"] == "RETRY_PENDING"),
+            "OcrPages": int(job.get("pages", 0))
+            if job["status"] == "CLASSIFYING" and not calls
+            else 0,
+        }
+        if calls:
+            for name, value in zip(("InputTokens", "OutputTokens"), totals(calls), strict=True):
+                if value is not None:
+                    metrics[name] = value
         print(
             json.dumps(
                 {
+                    "_aws": {
+                        "Timestamp": int(time.time() * 1000),
+                        "CloudWatchMetrics": [
+                            {
+                                "Namespace": "Ledgerleaf",
+                                "Dimensions": [["mode"]],
+                                "Metrics": [{"Name": key} for key in metrics],
+                            }
+                        ],
+                    },
+                    **metrics,
                     "job_id": jid,
+                    "correlation_id": jid,
+                    "attempt": attempt,
                     "stage": job["status"],
-                    "attempt": int(job["attempt"]),
                     "error_code": job.get("error"),
                     "mode": "bedrock",
                 }

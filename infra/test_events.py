@@ -87,10 +87,22 @@ def test_callback_fencing(store, monkeypatch):
     assert store.read("J#" + jid)["status"] == "RETRY_PENDING"
 
 
-def test_gateway_form_bytes(store, monkeypatch):
+@pytest.fixture
+def gateway_loop():
     import asyncio
 
-    asyncio.set_event_loop(asyncio.new_event_loop())
+    loop = asyncio.new_event_loop()
+    asyncio.set_event_loop(loop)
+    try:
+        yield loop
+    finally:
+        loop.run_until_complete(loop.shutdown_asyncgens())
+        loop.run_until_complete(loop.shutdown_default_executor())
+        loop.close()
+        asyncio.set_event_loop(None)
+
+
+def test_gateway_form_bytes(store, monkeypatch, gateway_loop):
     monkeypatch.setattr("invoice_engine.entrypoints.cloud.backend", lambda: store)
     monkeypatch.setenv("ORIGIN", "https://example.org")
     raw = Path("data/clean.pdf").read_bytes()
@@ -123,3 +135,75 @@ def test_gateway_form_bytes(store, monkeypatch):
 
 
 test_gateway_form_bytes = pytest.mark.allow_hosts(["127.0.0.1", "::1"])(test_gateway_form_bytes)
+
+
+def test_end_to_end_cloud_recovery_and_duplicate_delivery(store, monkeypatch, capsys):
+    from unittest.mock import Mock
+
+    from invoice_engine.adapters.cloud import pack
+    from invoice_engine.entrypoints.cloud import dispatch
+
+    class Converse:
+        def converse(self, **params):
+            if len(params["messages"]) == 1:
+                block: dict = {
+                    "toolUse": {
+                        "toolUseId": "t",
+                        "name": "search_categories",
+                        "input": {"query": "paper"},
+                    }
+                }
+                stop = "tool_use"
+            else:
+                block = {
+                    "text": json.dumps(
+                        [
+                            {
+                                "line_id": "L1",
+                                "category_id": "STATIONERY",
+                                "evidence_ids": ["T4"],
+                                "reason_code": "match",
+                                "short_explanation": "Printing supplies",
+                            }
+                        ]
+                    )
+                }
+                stop = "end_turn"
+            return {
+                "stopReason": stop,
+                "output": {"message": {"role": "assistant", "content": [block]}},
+                "usage": {"inputTokens": 20, "outputTokens": 3},
+            }
+
+    monkeypatch.setenv("TOPIC", "demo")
+    monkeypatch.setenv("TEXTRACT_ROLE", "demo")
+    monkeypatch.setenv("QUEUE", "demo")
+    queue = Mock()
+    monkeypatch.setattr("invoice_engine.entrypoints.cloud.client", lambda _: queue)
+    monkeypatch.setattr("invoice_engine.entrypoints.cloud.backend", lambda: store)
+    jid = store.submit("a", "one", Path("data/clean.pdf").read_bytes(), Policy.read())
+    event = {
+        "Records": [
+            {"eventName": "INSERT", "dynamodb": {"NewImage": pack(store.read("J#" + jid, "OUT#1"))}}
+        ]
+    }
+    queue.send_message.side_effect = TimeoutError
+    with pytest.raises(TimeoutError):
+        dispatch(event, None)
+    queue.send_message.side_effect = None
+    dispatch({}, None)
+    first = json.loads(queue.send_message.call_args.kwargs["MessageBody"])
+    assert first == {"id": jid, "generation": 1}
+    dispatch(event, None)
+    process(store, first, Expense())
+    process(store, first, Expense())
+    process(store, {"JobTag": jid, "JobId": "expense"}, Expense())
+    msg = {"id": jid, "generation": int(store.read("J#" + jid)["generation"])}
+    for _ in range(2):
+        process(store, msg, Expense(), lambda: (Converse(), "test", "sandbox"))
+    result = store.result("a", jid)
+    assert result.ResultVersion == 1 and result.InvoicePostTaxTotals == "10.50"
+    assert result.AIPromptTokens == 40 and result.AICompletionTokens == 6
+    assert store.read("J#" + jid, "DONE#1") and not store.read("J#" + jid, "DONE#2")
+    logs = capsys.readouterr().out
+    assert "InputTokens" in logs and "Printer paper" not in logs and "one.pdf" not in logs
