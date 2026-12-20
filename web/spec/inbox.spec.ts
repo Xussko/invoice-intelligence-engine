@@ -53,3 +53,39 @@ test("Small screen and real OCR", async ({ page }) => {
   await expect(page.locator(".caption")).toContainText("ocr");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+test("Empty queue, sample cancellation and a delayed search response", async ({ page }) => {
+  await page.route("**/v1/invoices?limit=50", async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await route.fulfill({ json: { items: [], cursor: null } });
+  });
+  await page.goto("/");
+  await expect(page.getByText("Your inbox is empty")).toBeVisible();
+  await page.getByText("Try a sample").click();
+  await expect(page.getByRole("dialog")).toContainText("Office order.pdf");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+});
+
+if (process.env.INVOICE_DRILL === "1") {
+  test("Recover a simulated failure, inspect a long invoice and change pages", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /Failed/ }).click();
+    await page
+      .getByText(/Sample simulated failure/)
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Retry processing" }).click();
+    await expect(page.getByRole("heading", { name: /Silverbay Office/ })).toBeVisible({
+      timeout: 30000,
+    });
+    await expect(page.locator("article")).toHaveCount(36);
+    await page.getByRole("button", { name: /Blue printer paper 36/ }).click();
+    await expect(page.getByRole("img", { name: "Invoice page 2" })).toBeVisible();
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(page.getByText("125%", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Previous page" }).click();
+    await expect(page.getByRole("img", { name: "Invoice page 1" })).toBeVisible();
+    await expect(page.getByText("EUR", { exact: true }).first()).toBeVisible();
+  });
+}

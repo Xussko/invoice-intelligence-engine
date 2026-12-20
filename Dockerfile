@@ -24,6 +24,7 @@ FROM backend AS test
 COPY contracts contracts
 COPY data data
 COPY tests tests
+COPY tools/demo.py tools/demo.py
 RUN uv sync --locked --no-editable
 USER ledger
 CMD ["python","-m","pytest","-q"]

@@ -9,6 +9,8 @@
 !data/manifest.json
 !contracts/
 !contracts/**
+!tools/
+!tools/demo.py
 !tests/
 !tests/**
 !web/

@@ -56,6 +56,8 @@ jobs:
       - name: Test full local lifecycle
         run: |
           .venv/bin/python -m invoice_engine generate --seed 42 --out work/samples
+          .venv/bin/python tools/demo.py --simulate-failure
+          export INVOICE_DRILL=1
           .venv/bin/python -m uvicorn invoice_engine.entrypoints.api:local_app --factory --host 127.0.0.1 --port 8000 --no-access-log &
           .venv/bin/python -m invoice_engine.entrypoints.worker &
           .venv/bin/python -m http.server 3000 --bind 127.0.0.1 --directory web/out &
