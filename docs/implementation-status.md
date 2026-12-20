@@ -10,7 +10,7 @@
 | C5 API | 51 pytest cases passed. Newman local collection passed 12 assertions on a separate loopback server with the real worker. |
 | C6 Browser | Static Next build, TypeScript and two Chromium scenarios passed at 1440 and 390 px. Review screenshots and recording in docs. Full usability matrix pending. |
 | C7 Infrastructure | Four emulator, synthetic event and CDK tests passed including synthesis. Linux ZIP integrity passed. Cloud behavior remains unverified. See aws.md. |
-| C8 Live | Pending sandbox, approved cost limit, region and model access |
+| C8 Live | Offline holdout measured at b446406. 21 correct completions, nine held and no wrong completions in 30. Live model, sandbox, cost approval and deployment pending. |
 | C9 Handoff | Pending isolated clone, demo and CI verification |
 
 Docker and AWS CLI were unavailable on the initial Windows host. No live service has been verified.
