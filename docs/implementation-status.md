@@ -1,0 +1,16 @@
+# Verification log
+
+| Check | Evidence and outstanding work |
+|---|---|
+| C0 Setup | Independent Git root, Python 3.12 and uv lock. Ruff format and lint, mypy and one offline installation test passed on Windows. |
+| C1 Domain | Pending policy, schema and money examples |
+| C2 CLI | Pending generator, scoring and persistence |
+| C3 Documents | Pending native and raster comparison |
+| C4 Classification | Pending tool validation and usage |
+| C5 API | Pending reviews, recovery and Postman |
+| C6 Browser | Pending desktop and narrow layout tests |
+| C7 Infrastructure | Pending template and event tests |
+| C8 Live | Pending sandbox, approved cost limit, region and model access |
+| C9 Handoff | Pending isolated clone, demo and CI verification |
+
+Docker and AWS CLI were unavailable on the initial Windows host. No live service has been verified.
