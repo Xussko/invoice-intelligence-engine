@@ -2,7 +2,7 @@
 
 An independent invoice review workbench for fictional imports. Reviewers can trace the inputs to each decision. All tax rates are invented. Use synthetic documents only.
 
-The [working branch](https://github.com/Xussko/invoice-intelligence-engine/tree/codex/invoice-intelligence) contains the implementation. Development uses AI assistance. [Verification log](docs/implementation-status.md) · [Executive brief](docs/brief.pdf) · [Evaluation](docs/evaluation.md) · [Cloud walkthrough](docs/aws.md).
+The [working branch](https://github.com/Xussko/invoice-intelligence-engine/tree/codex/invoice-intelligence) contains the implementation. Development uses AI assistance. [Five-minute demo and code map](docs/walkthrough.md) · [Verification log](docs/implementation-status.md) · [Executive brief](docs/brief.pdf) · [Evaluation](docs/evaluation.md) · [Cloud walkthrough](docs/aws.md).
 
 ```mermaid
 flowchart LR
@@ -19,7 +19,7 @@ flowchart LR
 
 ## Container quick start
 
-From a fresh checkout with Docker Compose v2, use PowerShell or a POSIX shell. Build steps download pinned application dependencies and system packages. These containers use offline processing. The source Windows host had no Docker installation, so this path requires separate validation.
+From a fresh checkout with Docker Compose v2, use PowerShell or a POSIX shell. Build steps download pinned application dependencies and system packages. These containers use offline processing. GitHub Actions exercises the container build, health checks, native and OCR batch processing and tests on Ubuntu. The evaluation command was verified separately on Windows.
 
 ```sh
 docker compose up --build -d --wait
@@ -35,7 +35,7 @@ Visit [inbox](http://127.0.0.1:3000) and [interactive API](http://127.0.0.1:8000
 
 ## Local checks
 
-For [OCR](docs/documents.md), install Tesseract with English data on Linux or run `uv run python tools/ocr_setup.py` once on Windows. Install uv 0.14.0 and Python 3.12, then run from this directory.
+Install uv 0.14.0 and Python 3.12 first. For [OCR](docs/documents.md), install Tesseract with English data on Linux or run `uv run python tools/ocr_setup.py` once on Windows. From this directory run the same commands in PowerShell or a POSIX shell.
 
 ```sh
 uv sync --locked
@@ -45,7 +45,22 @@ uv run --locked mypy src tests
 uv run --locked pytest
 ```
 
-Installation needs network access. The default test suite blocks network connections.
+Installation needs network access. Default tests block outbound network access. The API suite allows loopback to initialize the Windows event loop.
+
+## Configuration
+
+Set variables in the process environment. The [example](.env.example) contains no credentials. A cloud build requires a separate [sandbox procedure](docs/aws.md).
+
+| Variable | When to set it |
+|---|---|
+| INVOICE_LOCAL | Set to 1 to opt into the loopback API with a synthetic identity. |
+| INVOICE_HOME | Share one private state directory across local processes. Default work/local. |
+| INVOICE_CATALOG | Optional API CSV path, read on submission. CLI users pass --catalog. |
+| TESSDATA_PREFIX | Windows language directory override. Defaults to .tessdata in the current directory. |
+| NEXT_PUBLIC_API | Browser API origin at build time. Default http://127.0.0.1:8000. |
+| NEXT_TELEMETRY_DISABLED | Set to 1 during frontend tooling. |
+| NEXT_PUBLIC_COGNITO_ORIGIN, NEXT_PUBLIC_COGNITO_CLIENT | Cloud builds only. Hosted origin and public client ID. |
+| INVOICE_MODEL, INVOICE_REGION, INVOICE_APPROVED | Deliberate [live model opt-in](docs/model.md) only. Leave unset for offline operation. |
 
 ## Process a synthetic PDF
 

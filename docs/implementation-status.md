@@ -8,9 +8,31 @@
 | C3 Documents | 39 tests passed on Windows, including real Tesseract 5.5.4 scans, mixed PDF, JPEG and rotation. See documents.md. |
 | C4 Classification | 8 focused model tests passed with a simulated Converse client. Real Bedrock remains unverified. |
 | C5 API | 51 pytest cases passed. Newman local collection passed 12 assertions on a separate loopback server with the real worker. |
-| C6 Browser | Static Next build, TypeScript and two Chromium scenarios passed at 1440 and 390 px. Review screenshots and recording in docs. Full usability matrix pending. |
-| C7 Infrastructure | Four emulator, synthetic event and CDK tests passed including synthesis. Linux ZIP integrity passed. Cloud behavior remains unverified. See aws.md. |
+| C6 Browser | Static Next build, TypeScript and four Chromium scenarios passed at 1440 and 390 px. Includes real scan, failed-job recovery, cancellation and 36-row navigation. |
+| C7 Infrastructure | Five emulator, synthetic event and CDK tests passed including synthesis. Linux ZIP integrity passed. Cloud behavior remains unverified. See aws.md. |
 | C8 Live | Offline holdout measured at b446406. 21 correct completions, nine held and no wrong completions in 30. Live model, sandbox, cost approval and deployment pending. |
-| C9 Handoff | Pending isolated clone, demo and CI verification |
+| C9 Handoff | Clean public clone a8f97e2, 55 application tests, five infrastructure tests, fresh lockfile sync, schema and client regeneration, full CLI demo and production UI build. [PR CI](https://github.com/Xussko/invoice-intelligence-engine/actions/runs/50643436683) passed the offline, review and container jobs. |
 
-Docker and AWS CLI were unavailable on the initial Windows host. No live service has been verified.
+## Acceptance evidence
+
+| ID | Status | Reproduction or remaining proof |
+|---|---|---|
+| A01 | verified | CLI single and folder runs, random name and separately authored new layout. See test_native.py and test_demo.py. |
+| A02 | verified | Seven sample variants, fixed 120-invoice manifest and strict policy tests. |
+| A03 | pending | Simulated Converse requests, tool restrictions, coverage, usage and repair passed. A real model must still request a lookup in the selected region. |
+| A04 | verified | Versioned schema, immutable snapshots, separate process reload and revision downloads. |
+| A05 | verified | Golden decimal cases, integer oracle, one-cent discrepancy and null handling. |
+| A06 | pending | Gateway multipart byte equality, stack synthesis and a simulated cloud lifecycle passed. Authenticated deployment and provider calls remain untested. |
+| A07 | verified | Local GET, list, pagination, error paths and [Newman collection](../contracts/collection.json). |
+| A08 | verified | Browser evidence selection, mandatory reason, preview, revision 2 download and original revision reload. |
+| A09 | verified | Local and emulated outages, deadline recovery, stale claims, duplicate delivery and unique completion. Live DLQ redrive is untested. |
+| A10 | verified | [Brief](brief.pdf), [editable source](../tools/brief.py), [walkthrough](walkthrough.md), [operations](api.md) and [deployment guide](aws.md). |
+| A11 | verified | [Offline report](evaluation.md) with held-out failures and raw counts. No live performance figures. |
+
+## Limits and pending operations
+
+Docker was unavailable on the Windows host. Ubuntu CI exercised Compose and Linux imports. Starlette currently emits a deprecation warning for the test client's HTTP transport. Migration remains open. The collection was run with Newman. Desktop Postman and browser sign-in with a real issuer have not been exercised.
+
+No AWS resources were created. Live model evaluation, authorized deployment, alert delivery, spending controls, retention cleanup, permissions under real Cognito groups, and a full sandbox recovery drill remain pending. The repository has no paid workflow or automatically enabled deployment. Never enable them without a named sandbox, identity, model, region and cost approval. See the [AWS procedure](aws.md).
+
+The runtime uses heuristics for invoice layouts and conservative catalog evidence. It cannot guarantee detection of multiple invoices with missing references, hidden PDF text or every unsupported charge. Contradictory printed amounts can require replacement documents. Local shell access grants access to the synthetic database. This project is a demonstration only.
