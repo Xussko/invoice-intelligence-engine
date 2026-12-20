@@ -13,6 +13,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
       - run: python3 -m pip install uv==0.14.0
       - run: uv sync --locked --all-groups
+      - run: uv run --locked --all-groups python tools/scan.py
       - run: uv run --locked --all-groups ruff format --check
       - run: uv run --locked --all-groups ruff check
       - run: uv run --locked --all-groups mypy src tests tools infra
@@ -23,5 +24,56 @@ jobs:
         run: |
           unzip -q work/lambda.zip -d work/unpacked
           cd work/unpacked
-          python3 -c "from invoice_engine.entrypoints.cloud import http, dispatch, worker"
+          ../../.venv/bin/python -I -c "import sys; sys.path.insert(0, '.'); from invoice_engine.entrypoints.cloud import http, dispatch, worker"
       - run: uv run --locked --all-groups pytest infra
+  review:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      INVOICE_LOCAL: "1"
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y tesseract-ocr
+      - run: python3 -m pip install uv==0.14.0 && uv sync --locked
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.25.0
+      - name: Check client and build
+        working-directory: web
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm client
+          git diff --exit-code api.d.ts
+          pnpm lint
+          pnpm types
+          node --experimental-strip-types --test spec/auth.test.mjs
+          pnpm build
+          pnpm exec playwright install --with-deps chromium --only-shell
+      - name: Test full local lifecycle
+        run: |
+          .venv/bin/python -m invoice_engine generate --seed 42 --out work/samples
+          .venv/bin/python -m uvicorn invoice_engine.entrypoints.api:local_app --factory --host 127.0.0.1 --port 8000 --no-access-log &
+          .venv/bin/python -m invoice_engine.entrypoints.worker &
+          .venv/bin/python -m http.server 3000 --bind 127.0.0.1 --directory web/out &
+          curl --retry 15 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8000/healthz
+          web/node_modules/.bin/newman run contracts/collection.json -e contracts/local.postman_environment.json
+          cd web && pnpm test
+  containers:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up --build -d --wait
+      - run: docker compose run --rm cli generate --seed 42 --out /work/samples
+      - run: docker compose run --rm cli process /work/samples/clean.pdf --mode offline
+      - run: docker compose run --rm cli process /work/samples --mode offline --out /work/results
+      - run: docker compose run --rm test
+      - if: always()
+        run: docker compose down

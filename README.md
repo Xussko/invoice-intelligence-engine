@@ -2,7 +2,36 @@
 
 An independent invoice review workbench for fictional imports. Reviewers can trace the inputs to each decision. All tax rates are invented. Use synthetic documents only.
 
-Development in progress on `codex/invoice-intelligence`. See [verification notes](docs/implementation-status.md). Development uses AI assistance.
+The [working branch](https://github.com/Xussko/invoice-intelligence-engine/tree/codex/invoice-intelligence) contains the implementation. Development uses AI assistance. [Verification log](docs/implementation-status.md) · [Executive brief](docs/brief.pdf) · [Evaluation](docs/evaluation.md) · [Cloud walkthrough](docs/aws.md).
+
+```mermaid
+flowchart LR
+    Browser --> API
+    CLI --> SQLite
+    API --> SQLite
+    SQLite --> Worker
+    Worker --> PDFium
+    PDFium -->|sparse page| Tesseract
+    Worker --> Policy
+    Policy --> Reconciliation
+    Reconciliation --> SQLite
+```
+
+## Container quick start
+
+From a fresh checkout with Docker Compose v2, use PowerShell or a POSIX shell. Build steps download pinned application dependencies and system packages. These containers use offline processing. The source Windows host had no Docker installation, so this path requires separate validation.
+
+```sh
+docker compose up --build -d --wait
+docker compose run --rm cli generate --seed 42 --out /work/samples
+docker compose run --rm cli process /work/samples/clean.pdf --mode offline
+docker compose run --rm cli process /work/samples --mode offline --out /work/results
+docker compose run --rm cli evaluate --split holdout --mode offline
+docker compose run --rm test
+docker compose down
+```
+
+Visit [inbox](http://127.0.0.1:3000) and [interactive API](http://127.0.0.1:8000/docs) before shutdown. The application uses a named invoices volume. Stopping containers leaves it intact. The second processing command sends clean.pdf again, which should enter duplicate review. If the API is unreachable check `docker compose ps` and `docker compose logs api worker` for health and worker errors. Avoid using localhost in place of 127.0.0.1 because the allowed origin is exact.
 
 ## Local checks
 
