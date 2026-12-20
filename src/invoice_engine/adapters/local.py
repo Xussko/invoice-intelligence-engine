@@ -1,6 +1,7 @@
 """Each transaction owns a short-lived connection. Never hold it during extraction."""
 
 import json
+import random
 import re
 import sqlite3
 import time
@@ -10,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
 from invoice_engine.domain.money import reconcile
@@ -124,6 +126,82 @@ class Store:
                 raise Conflict("No such result version")
             return Result.model_validate_json(row[0])
 
+    def history(self, owner, status, limit, cursor):
+        clauses = ["owner=?"]
+        params = [owner]
+        if status:
+            clauses.append("status=?")
+            params.append(status)
+        if cursor:
+            clauses.append("(created,id)<(?,?)")
+            params.extend(cursor)
+        with self.tx(False) as db:
+            rows = db.execute(
+                "SELECT * FROM jobs WHERE "
+                + " AND ".join(clauses)
+                + " ORDER BY created DESC,id DESC LIMIT ?",
+                (*params, limit + 1),
+            ).fetchall()
+        return rows[:limit], [rows[limit - 1]["created"], rows[limit - 1]["id"]] if len(
+            rows
+        ) > limit else None
+
+    def timeline(self, owner, jid, cursor, limit):
+        self.get(owner, jid)
+        with self.tx(False) as db:
+            rows = db.execute(
+                "SELECT * FROM events WHERE job=? AND seq>? ORDER BY seq LIMIT ?",
+                (jid, cursor, limit + 1),
+            ).fetchall()
+        return {
+            "items": [
+                {"time": r["created"], "kind": r["kind"], "details": json.loads(r["payload"])}
+                for r in rows[:limit]
+            ],
+            "cursor": rows[limit - 1]["seq"] if len(rows) > limit else None,
+        }
+
+    def source(self, owner, jid):
+        return (self.files / self.get(owner, jid)["id"]).read_bytes()
+
+    def review(self, owner, jid, edit: Review, preview=False):
+        with self.tx() as db:
+            job = db.execute("SELECT * FROM jobs WHERE owner=? AND id=?", (owner, jid)).fetchone()
+            if not job:
+                raise KeyError(jid)
+            if job["status"] != "NEEDS_REVIEW" or job["version"] != edit.expected_version:
+                raise Conflict("Version changed. Reload to compare your edits.")
+            policy = Policy.parse(job["policy"], job["catalog"])
+            doc = correct(Invoice.model_validate_json(job["facts"]), edit, policy)
+            usage = json.loads(job["usage"])
+            if preview:
+                return reconcile(
+                    doc,
+                    policy,
+                    UUID(jid),
+                    job["name"],
+                    datetime.now(UTC),
+                    job["version"] + 1,
+                    usage,
+                )
+            log(db, jid, "VALIDATING", actor=owner, **edit.model_dump())
+            return self.record(db, job, doc, usage)
+
+    def retry(self, owner, jid):
+        with self.tx() as db:
+            job = db.execute("SELECT * FROM jobs WHERE owner=? AND id=?", (owner, jid)).fetchone()
+            if not job:
+                raise KeyError(jid)
+            if job["status"] in ("QUEUED", *ACTIVE, "RETRY_PENDING"):
+                return
+            if job["status"] != "FAILED" or job["error"] == "invalid_document":
+                raise Conflict("No eligible failure")
+            db.execute(
+                "UPDATE jobs SET status='QUEUED',expiry=0,lease=NULL,error=NULL,updated=? WHERE id=?",
+                (now(), jid),
+            )
+            log(db, jid, "QUEUED", actor=owner, reason="operator_retry")
+
     def claim(self, jid=None):
         with self.tx() as db:
             job = db.execute(
@@ -133,6 +211,13 @@ class Store:
                 (jid, jid, self.clock()),
             ).fetchone()
             if not job:
+                return None
+            if job["status"] in ACTIVE and job["attempt"] >= 3:
+                db.execute(
+                    "UPDATE jobs SET status='FAILED',lease=NULL,error='lease_exhausted',updated=? WHERE id=?",
+                    (now(), job["id"]),
+                )
+                log(db, job["id"], "FAILED", error="lease_exhausted")
                 return None
             token = uuid4().hex
             db.execute(
@@ -166,6 +251,11 @@ class Store:
                 "UPDATE jobs SET status=?,updated=?,error=? WHERE id=?",
                 (status, now(), error, job["id"]),
             )
+            if status == "RETRY_PENDING":
+                db.execute(
+                    "UPDATE jobs SET expiry=?,lease=NULL WHERE id=?",
+                    (self.clock() + random.uniform(1, 2 ** job["attempt"]), job["id"]),
+                )
             log(db, job["id"], status, error=error)
             job["status"] = status
 

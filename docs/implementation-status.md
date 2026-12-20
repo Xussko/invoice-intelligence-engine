@@ -7,7 +7,7 @@
 | C2 CLI | 27 tests passed including renamed independent PDFs, changed products, process restart, lease fencing and replay. CLI clean PDF gross 126.95. Fixed 90/30 split in data/manifest.json. |
 | C3 Documents | 39 tests passed on Windows, including real Tesseract 5.5.4 scans, mixed PDF, JPEG and rotation. See documents.md. |
 | C4 Classification | 8 focused model tests passed with a simulated Converse client. Real Bedrock remains unverified. |
-| C5 API | Pending reviews, recovery and Postman |
+| C5 API | 51 pytest cases passed. Newman local collection passed 12 assertions on a separate loopback server with the real worker. |
 | C6 Browser | Pending desktop and narrow layout tests |
 | C7 Infrastructure | Pending template and event tests |
 | C8 Live | Pending sandbox, approved cost limit, region and model access |

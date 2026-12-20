@@ -7,6 +7,12 @@ from invoice_engine.domain.contracts import Completion, Result
 
 
 def write():
+    from invoice_engine.entrypoints.api import app_for
+
+    schema_api = app_for(None, local=True).openapi()
+    Path("contracts/openapi.json").write_text(
+        json.dumps(schema_api, indent=2) + "\n", encoding="utf-8", newline="\n"
+    )
     Path("contracts").mkdir(exist_ok=True)
     models: list[tuple[str, type[Result | Completion]]] = [
         ("result", Result),
