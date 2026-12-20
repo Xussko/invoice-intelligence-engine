@@ -15,6 +15,7 @@ class Record(BaseModel):
 
 
 class Evidence(Record):
+    Quality: float | None = None
     ID: str
     Page: int = Field(ge=1, le=10)
     Text: str = Field(min_length=1)

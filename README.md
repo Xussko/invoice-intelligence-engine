@@ -6,7 +6,7 @@ Development in progress on `codex/invoice-intelligence`. See [verification notes
 
 ## Local checks
 
-Install uv 0.14.0 and Python 3.12, then run from this directory.
+For [OCR](docs/documents.md), install Tesseract with English data on Linux or run `uv run python tools/ocr_setup.py` once on Windows. Install uv 0.14.0 and Python 3.12, then run from this directory.
 
 ```sh
 uv sync --locked

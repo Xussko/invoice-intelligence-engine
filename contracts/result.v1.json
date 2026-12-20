@@ -3,6 +3,18 @@
     "Evidence": {
       "additionalProperties": false,
       "properties": {
+        "Quality": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality"
+        },
         "ID": {
           "title": "Id",
           "type": "string"

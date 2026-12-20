@@ -111,6 +111,8 @@ def parse(rows: list[Evidence]) -> Invoice:
 
     for row in rows:
         s = row.Text.strip()
+        if row.Quality is not None and row.Quality < 85:
+            issues.append("low_ocr_quality")
         if re.search(INJECTION, s, re.IGNORECASE):
             issues.append("instruction_like_text")
         if re.search(UNSUPPORTED, s, re.IGNORECASE):
@@ -146,7 +148,7 @@ def parse(rows: list[Evidence]) -> Invoice:
                 fields[key] = row
             cols = []
             continue
-        if s.lower().startswith(("note", "terms")):
+        if re.match(r"^(notes?|terms)\b", s, re.IGNORECASE):
             notes.append(Note(Source="extracted", Text=s))
             cols = []
             continue
@@ -167,6 +169,9 @@ def parse(rows: list[Evidence]) -> Invoice:
             continue
         if "Vendor" not in fields and not cols and re.search("[a-z]", s, re.IGNORECASE):
             field("Vendor", re.sub(r"\s+INVOICE$", "", s, flags=re.IGNORECASE), row)
+            continue
+        if s.lower().endswith(" invoice") and row.Page > 1:
+            cols = []
             continue
         if cols:
             if not re.search(r"\d", s):

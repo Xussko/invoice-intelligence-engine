@@ -1,12 +1,16 @@
 """Use visible page text only. Store evidence in top-left display coordinates."""
 
+import io
 import re
 from contextlib import closing
 from pathlib import Path
 
 import pypdfium2 as pdf
+from PIL import Image, ImageOps
 
 from invoice_engine.domain.contracts import Evidence
+
+from .ocr import recognize
 
 MAX_FILE = 3 * 1024 * 1024
 MAX_PIXELS = 50_000_000
@@ -51,7 +55,22 @@ def native(page, n: int) -> list[Evidence]:
 
 
 def extract(data: bytes) -> list[Evidence]:
-    if len(data) > MAX_FILE or not data.startswith(b"%PDF-"):
+    if len(data) > MAX_FILE:
+        raise InvalidDocument("File exceeds 3 MiB")
+    if data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+        try:
+            with Image.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as image:
+                if (
+                    max(image.size) > 8000
+                    or image.width * image.height > 16000000
+                    or getattr(image, "n_frames", 1) != 1
+                ):
+                    raise InvalidDocument("Unsupported image dimensions")
+                rgb = ImageOps.exif_transpose(image).convert("RGB")
+        except (OSError, Image.DecompressionBombError, ValueError) as exc:
+            raise InvalidDocument("Invalid raster image") from exc
+        return recognize(rgb, 1)
+    if not data.startswith(b"%PDF-"):
         raise InvalidDocument("Expected a PDF up to 3 MiB")
     try:
         with pdf.PdfDocument(data) as doc:
@@ -65,7 +84,11 @@ def extract(data: bytes) -> list[Evidence]:
                 budget -= int(w * h * 6.25)
                 if min(w, h) < 10 or max(w, h) > 3200 or budget < 0:
                     raise InvalidDocument("Page dimensions exceed limit")
-                rows.extend(native(page, i + 1))
+                lines = native(page, i + 1)
+                if sum(len(l.Text) for l in lines) < 40 or any("\ufffd" in l.Text for l in lines):
+                    raster = page.render(scale=2.5).to_pil().convert("RGB")
+                    lines = recognize(raster, i + 1) or lines
+                rows.extend(lines)
             return rows
     except pdf.PdfiumError as exc:
         raise InvalidDocument("Unreadable or locked PDF") from exc
