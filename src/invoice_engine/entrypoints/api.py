@@ -156,6 +156,7 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
             request.state.groups = set(
                 str(claims.get("cognito:groups", ""))
                 .strip("[]")
+                .replace(chr(34), "")
                 .replace(",", " ")
                 .replace("'", "")
                 .split()
@@ -168,7 +169,9 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
         if request.method == "POST" and request.url.path == ROOT:
             if not request.headers.get("content-type", "").startswith("multipart/form-data"):
                 return error(request, 400, "Use a multipart file field")
-            if not local and not request.headers.get("content-length"):
+            if not request.headers.get("content-length") or request.headers.get(
+                "transfer-encoding"
+            ):
                 return error(request, 400, "Content length required")
         try:
             response = await call_next(request)

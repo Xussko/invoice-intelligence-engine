@@ -38,6 +38,7 @@ class Store:
     def __init__(self, root: Path, clock=time.time):
         self.root = root
         self.clock = clock
+        root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.files = root / "sources"
         self.files.mkdir(parents=True, exist_ok=True, mode=0o700)
         with self.tx() as db:

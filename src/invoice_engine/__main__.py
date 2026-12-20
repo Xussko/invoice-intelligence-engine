@@ -2,12 +2,28 @@
 
 import argparse
 import os
+import time
 from pathlib import Path
 
 from invoice_engine.adapters.document import InvalidDocument, read
 from invoice_engine.adapters.local import Store
 from invoice_engine.application.worker import work
 from invoice_engine.domain.catalog import DEFAULT, Policy
+
+
+def finish(store: Store, jid: str):
+    """A concurrent queue worker may already have won the claim."""
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        job = store.get("local", jid)
+        if job["version"]:
+            return store.result("local", jid)
+        if job["status"] == "FAILED":
+            raise InvalidDocument(f"Job {jid} failed ({job['error']})")
+        if job["expiry"] <= store.clock() and (result := work(store, jid)):
+            return result
+        time.sleep(0.25)
+    raise InvalidDocument(f"Job {jid} still pending. Retrieve it later.")
 
 
 def main():
@@ -42,6 +58,8 @@ def main():
     if args.command == "get":
         print(store.result("local", args.job_id).model_dump_json(indent=2))
         return
+    if not args.path.exists():
+        parser.error("Input does not exist")
     policy = Policy.read(args.catalog)
     paths = sorted(args.path.iterdir()) if args.path.is_dir() else [args.path]
     failed = False
@@ -50,9 +68,7 @@ def main():
             continue
         try:
             jid = store.submit("local", path.name, read(path), policy, mode=args.mode)
-            result = work(store, jid)
-            if not result:
-                raise InvalidDocument(f"Document rejected for job {jid}")
+            result = finish(store, jid)
             body = result.model_dump_json(indent=2)
             if args.out:
                 args.out.mkdir(exist_ok=True, parents=True)
