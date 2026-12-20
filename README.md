@@ -17,3 +17,12 @@ uv run --locked pytest
 ```
 
 Installation needs network access. The default test suite blocks network connections.
+
+## Process a synthetic PDF
+
+```sh
+uv run python -m invoice_engine process data/clean.pdf --mode offline
+uv run python -m invoice_engine generate --seed 42 --out work/samples
+```
+
+Use `uv run python -m invoice_engine get JOB_ID` to retrieve a saved result. The first clean upload should give USD 111.30 net, 15.65 tax and 126.95 gross. Repeated uploads create separate review jobs. INVOICE_HOME selects the private state directory and defaults to work/local. Pass --catalog with a CSV path to apply an alternative fictional policy to a new submission.
