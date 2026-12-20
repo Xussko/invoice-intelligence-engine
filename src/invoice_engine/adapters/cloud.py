@@ -1,0 +1,306 @@
+"""DynamoDB compare-and-swap publishes small manifests over unique S3 objects."""
+
+import json
+import re
+import time
+from datetime import UTC, datetime
+from hashlib import sha256
+from uuid import UUID, uuid4
+
+from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
+from botocore.exceptions import ClientError
+
+from invoice_engine.application.review import correct
+from invoice_engine.domain.catalog import Policy
+from invoice_engine.domain.contracts import Completion, Invoice, Result
+from invoice_engine.domain.money import reconcile
+
+from .local import Conflict, now
+
+
+def pack(row):
+    return {k: TypeSerializer().serialize(v) for k, v in row.items()}
+
+
+def unpack(row):
+    return {k: TypeDeserializer().deserialize(v) for k, v in row.items()}
+
+
+def digest(value):
+    return sha256(value.encode()).hexdigest()
+
+
+class Cloud:
+    def __init__(self, db, s3, table, bucket):
+        self.db, self.s3, self.table, self.bucket = db, s3, table, bucket
+
+    def blob(self, path, data=None):
+        if data is not None:
+            self.s3.put_object(Bucket=self.bucket, Key=path, Body=data)
+            return path
+        return self.s3.get_object(Bucket=self.bucket, Key=path)["Body"].read()
+
+    def read(self, pk, sk="META"):
+        row = self.db.get_item(
+            TableName=self.table, Key=pack({"pk": pk, "sk": sk}), ConsistentRead=True
+        )
+        return unpack(row.get("Item", {}))
+
+    def insert(self, row):
+        return {
+            "Put": {
+                "TableName": self.table,
+                "Item": pack(row),
+                "ConditionExpression": "attribute_not_exists(pk)",
+            }
+        }
+
+    def save(self, job, stage, *, delay=None, extra=(), details=None, initial=False):
+        # Every state mutation advances the generation. A stale worker cannot publish.
+        previous = int(job.get("generation", 0))
+        row: dict = dict(job, status=stage, updated=now(), generation=previous + 1)
+        row["scope_status"] = row["owner"] + "#" + stage
+        actions = list(extra)
+        if delay is not None:
+            row.update(due=int(time.time()) + delay, pending="work")
+            if delay == 0:
+                actions.append(
+                    self.insert(
+                        {
+                            "pk": row["pk"],
+                            "sk": f"OUT#{previous + 1}",
+                            "kind": "dispatch",
+                            "generation": previous + 1,
+                            "id": row["id"],
+                        }
+                    )
+                )
+        else:
+            row.pop("pending", None)
+            row.pop("due", None)
+        write = self.insert(row)
+        if not initial:
+            write["Put"].update(
+                ConditionExpression="generation = :v",
+                ExpressionAttributeValues=pack({":v": previous}),
+            )
+        actions.extend(
+            [
+                write,
+                self.insert(
+                    {
+                        "pk": row["pk"],
+                        "sk": f"EV#{previous + 1:09}",
+                        "kind": stage,
+                        "time": row["updated"],
+                        "details": details or {},
+                    }
+                ),
+            ]
+        )
+        try:
+            self.db.transact_write_items(TransactItems=actions)
+        except ClientError as exc:
+            if exc.response["Error"]["Code"] == "TransactionCanceledException" and any(
+                r.get("Code") == "ConditionalCheckFailed"
+                for r in exc.response.get("CancellationReasons", [])
+            ):
+                raise Conflict("Version changed. Reload before retry.") from exc
+            raise
+        job.clear()
+        job.update(row)
+
+    def submit(self, owner, name, data, policy, key=None, mode="bedrock"):
+        if len(policy.raw) > 60000:
+            raise ValueError("Policy too large")
+        content = sha256(data).hexdigest()
+        fingerprint = digest(content + policy.version + policy.digest + mode)
+        claim = "K#" + digest(owner + "\0" + (key or uuid4().hex))
+        duplicate = "D#" + digest(owner + "\0" + content)
+        jid = str(uuid4())
+        for attempt in range(3):
+            existing = self.read(claim)
+            if existing:
+                if existing["fingerprint"] != fingerprint:
+                    raise Conflict("Request key conflict")
+                return existing["id"]
+            linked = self.read(duplicate)
+            if not attempt:
+                self.blob("source/" + jid, data)
+            stamp = now()
+            job = {
+                "pk": "J#" + jid,
+                "sk": "META",
+                "id": jid,
+                "owner": owner,
+                "created": stamp,
+                "sort": stamp + "#" + jid,
+                "mode": mode,
+                "digest": content,
+                "policy": policy.raw.decode(),
+                "catalog": policy.version,
+                "name": re.sub(r"[^\w .-]", "_", re.split(r"[\\/]", name)[-1])[:120],
+                "version": 0,
+                "attempt": 0,
+                "error": None,
+                "duplicate": linked.get("id"),
+                "cycle": 0,
+            }
+            extra = [
+                self.insert({"pk": claim, "sk": "META", "fingerprint": fingerprint, "id": jid})
+            ]
+            if not linked:
+                extra.append(self.insert({"pk": duplicate, "sk": "META", "id": jid}))
+            try:
+                self.save(job, "QUEUED", delay=0, extra=extra, initial=True)
+                return jid
+            except Conflict:
+                if attempt == 2:
+                    raise
+        raise Conflict("Concurrent upload")
+
+    def get(self, owner, jid):
+        row = self.read("J#" + jid)
+        if row.get("owner") != owner:
+            raise KeyError(jid)
+        row["policy"] = row["policy"].encode()
+        return row
+
+    def source(self, owner, jid):
+        return self.blob("source/" + self.get(owner, jid)["id"])
+
+    def result(self, owner, jid, version=None):
+        row = self.get(owner, jid)
+        pointer = self.read(row["pk"], "V#" + str(version or row["version"]))
+        if not pointer:
+            raise Conflict("Result unavailable")
+        return Result.model_validate_json(self.blob(pointer["result"]))
+
+    def history(self, owner, status, limit, cursor):
+        field = "scope_status" if status else "owner"
+        values = {":id": owner + "#" + status if status else owner}
+        cond = "#k=:id"
+        if cursor:
+            cond += " AND #s<:before"
+            values[":before"] = "#".join(cursor)
+        response = self.db.query(
+            TableName=self.table,
+            IndexName=field,
+            KeyConditionExpression=cond,
+            ExpressionAttributeNames={"#k": field, "#s": "sort"} if cursor else {"#k": field},
+            ExpressionAttributeValues=pack(values),
+            ScanIndexForward=False,
+            Limit=limit,
+        )
+        rows = [self.get(owner, unpack(r)["id"]) for r in response["Items"]]
+        return rows, rows[-1]["sort"].split("#") if rows and response.get(
+            "LastEvaluatedKey"
+        ) else None
+
+    def timeline(self, owner, jid, cursor, limit):
+        job = self.get(owner, jid)
+        response = self.db.query(
+            TableName=self.table,
+            KeyConditionExpression="pk=:pk AND sk BETWEEN :a AND :b",
+            ExpressionAttributeValues=pack(
+                {":pk": job["pk"], ":a": f"EV#{cursor + 1:09}", ":b": "EV#~"}
+            ),
+            Limit=limit,
+            ConsistentRead=True,
+        )
+        rows = [unpack(r) for r in response["Items"]]
+        return {
+            "items": [{k: r[k] for k in ("time", "kind", "details")} for r in rows],
+            "cursor": int(rows[-1]["sk"][3:])
+            if rows and response.get("LastEvaluatedKey")
+            else None,
+        }
+
+    def publish(self, job, doc, usage, edit=None, preview=False):
+        policy = Policy.parse(job["policy"].encode(), job["catalog"])
+        extra = []
+        if not edit:
+            flags = list(doc.Issues)
+            if job["duplicate"]:
+                flags.append("duplicate_content")
+            elif doc.Vendor and doc.Currency and doc.InvoiceID:
+                key = "B#" + digest(
+                    json.dumps(
+                        [
+                            job["owner"],
+                            doc.Vendor.casefold(),
+                            doc.InvoiceID.casefold(),
+                            doc.Currency,
+                        ]
+                    )
+                )
+                linked = self.read(key)
+                if linked:
+                    job["duplicate"] = linked["id"]
+                    flags.append(
+                        "conflicting_revision"
+                        if linked["printed"] != doc.Printed
+                        else "duplicate_reference"
+                    )
+                else:
+                    extra.append(
+                        self.insert(
+                            {"pk": key, "sk": "META", "id": job["id"], "printed": doc.Printed}
+                        )
+                    )
+            doc = doc.model_copy(update={"Issues": flags})
+        v = int(job["version"]) + 1
+        result = reconcile(doc, policy, UUID(job["id"]), job["name"], datetime.now(UTC), v, usage)
+        if preview:
+            return result
+        prefix = f"results/{job['id']}/{v}/{uuid4().hex}"
+        ref = self.blob(prefix + ".json", result.model_dump_json().encode())
+        facts = self.blob(prefix + ".facts", doc.model_dump_json().encode())
+        extra.append(
+            self.insert({"pk": job["pk"], "sk": "V#" + str(v), "result": ref, "facts": facts})
+        )
+        if result.Status == "COMPLETED":
+            event = Completion(
+                event_id=uuid4(),
+                scope=job["owner"],
+                version=v,
+                job_id=result.JobID,
+                timestamp=result.ProcessingDateTime,
+                result_ref=f"/v1/invoices/{job['id']}/result?version={v}",
+            )
+            extra.append(
+                self.insert(
+                    {
+                        "pk": job["pk"],
+                        "sk": "DONE#" + str(v),
+                        "event": event.model_dump(mode="json"),
+                    }
+                )
+            )
+        job.update(version=v, facts=facts, usage=usage, error=None)
+        details = {"version": v, "issues": result.Issues}
+        if edit:
+            details.update(actor=job["owner"], **edit.model_dump())
+        self.save(job, result.Status, extra=extra, details=details)
+        return result
+
+    def review(self, owner, jid, edit, preview=False):
+        job = self.get(owner, jid)
+        if job["status"] != "NEEDS_REVIEW" or job["version"] != edit.expected_version:
+            raise Conflict("Stale version")
+        policy = Policy.parse(job["policy"], job["catalog"])
+        job["policy"] = policy.raw.decode()
+        doc = correct(Invoice.model_validate_json(self.blob(job["facts"])), edit, policy)
+        return self.publish(job, doc, job["usage"], edit, preview)
+
+    def retry(self, owner, jid):
+        job = self.get(owner, jid)
+        if job["status"] == "QUEUED":
+            return
+        if job["status"] != "FAILED" or job["error"] == "invalid_document":
+            raise Conflict("Retry unavailable")
+        job.update(
+            policy=job["policy"].decode(), cycle=int(job["cycle"]) + 1, error=None, attempt=0
+        )
+        job.pop("ocr", None)
+        self.save(job, "QUEUED", delay=0, details={"actor": owner})
