@@ -6,7 +6,7 @@ import pytest
 
 from invoice_engine.adapters.bedrock import ProviderError
 from invoice_engine.domain.catalog import Policy
-from invoice_engine.entrypoints import cloud
+from invoice_engine.entrypoints.cloud import http, process
 
 
 def field(key, text):
@@ -66,7 +66,7 @@ def test_callback_fencing(store, monkeypatch):
     jid = store.submit("a", "one", Path("data/clean.pdf").read_bytes(), Policy.read())
 
     def fire(msg):
-        cloud.process(store, msg, Expense())
+        process(store, msg, Expense())
 
     notice = {"JobTag": jid, "JobId": "expense"}
     with pytest.raises(RuntimeError):
@@ -83,7 +83,7 @@ def test_callback_fencing(store, monkeypatch):
     def outage():
         raise ProviderError
 
-    cloud.process(store, {"id": jid, "generation": int(job["generation"])}, Expense(), outage)
+    process(store, {"id": jid, "generation": int(job["generation"])}, Expense(), outage)
     assert store.read("J#" + jid)["status"] == "RETRY_PENDING"
 
 
@@ -91,7 +91,7 @@ def test_gateway_form_bytes(store, monkeypatch):
     import asyncio
 
     asyncio.set_event_loop(asyncio.new_event_loop())
-    monkeypatch.setattr(cloud, "backend", lambda: store)
+    monkeypatch.setattr("invoice_engine.entrypoints.cloud.backend", lambda: store)
     monkeypatch.setenv("ORIGIN", "https://example.org")
     raw = Path("data/clean.pdf").read_bytes()
     form = (
@@ -115,11 +115,11 @@ def test_gateway_form_bytes(store, monkeypatch):
         "isBase64Encoded": True,
         "body": base64.b64encode(form).decode(),
     }
-    result = cloud.http(event, None)
+    result = http(event, None)
     assert result["statusCode"] == 202
     assert store.source("a", json.loads(result["body"])["job_id"]) == raw
     del ctx["authorizer"]
-    assert cloud.http(event, None)["statusCode"] == 401
+    assert http(event, None)["statusCode"] == 401
 
 
 test_gateway_form_bytes = pytest.mark.allow_hosts(["127.0.0.1", "::1"])(test_gateway_form_bytes)
