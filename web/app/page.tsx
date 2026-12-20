@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "../api";
+import { cloud, session, signIn, signOut } from "./auth";
 import { badgeText, errorText, type Job, label, request, shortDate } from "./client";
 import { Detail } from "./review";
 
@@ -146,11 +147,18 @@ export default function Home() {
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
     [job, setJob] = useState<Job | null>(null);
+  const [active, setActive] = useState(!cloud);
+  useEffect(() => {
+    if (cloud)
+      session()
+        .then(setActive)
+        .catch((e) => setError(errorText(e)));
+  }, []);
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
   useEffect(() => {
     function update() {
-      setId(location.hash.slice(1));
+      setId(/^[a-f0-9-]{36}$/.test(location.hash.slice(1)) ? location.hash.slice(1) : "");
       setJob(null);
       setError("");
     }
@@ -159,6 +167,7 @@ export default function Home() {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   useEffect(() => {
+    if (!active) return;
     let live = true,
       timer: number,
       delay = 700;
@@ -193,7 +202,7 @@ export default function Home() {
       live = false;
       clearTimeout(timer);
     };
-  }, [id, refresh]);
+  }, [id, refresh, active]);
   async function sample() {
     try {
       const res = await fetch("/clean.pdf");
@@ -214,6 +223,24 @@ export default function Home() {
         .toLowerCase()
         .includes(search.toLowerCase()),
   );
+  if (!active)
+    return (
+      <main>
+        <section className="intro">
+          <h1>Ledgerleaf</h1>
+          <h2>Private review workspace</h2>
+          <p>Sign in to view invoices in the approved sandbox.</p>
+          {error && <p role="alert">{error}</p>}
+          <button
+            type="button"
+            className="primary"
+            onClick={() => signIn().catch((e) => setError(errorText(e)))}
+          >
+            Sign in
+          </button>
+        </section>
+      </main>
+    );
   return (
     <>
       <header>
@@ -228,7 +255,18 @@ export default function Home() {
           <span className="navTitle">Accounts payable</span>
           <span className="grow" />
           <span className="mode">
-            <CloudOff /> Local offline
+            {cloud ? (
+              <>
+                <span>Live AWS</span>
+                <button type="button" onClick={signOut}>
+                  Sign out
+                </button>
+              </>
+            ) : (
+              <>
+                <CloudOff /> Local offline
+              </>
+            )}
           </span>
         </nav>
       </header>

@@ -10,11 +10,13 @@ import {
   ScanLine,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import { cloud } from "./auth";
 import {
   api,
   type Change,
   type Evidence,
   errorText,
+  fetchApi,
   type Job,
   label,
   percentage,
@@ -28,6 +30,48 @@ type Event = {
   time: string;
   details: { reason?: string; actor?: string; version?: number; error?: string };
 };
+
+function FileLink({
+  href,
+  children,
+  className,
+}: {
+  href: string;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  const [error, setError] = useState("");
+  if (!cloud)
+    return (
+      <a href={href} className={className}>
+        {children}
+      </a>
+    );
+  async function download() {
+    try {
+      const res = await fetchApi(href.slice(api.length));
+      if (!res.ok) throw new Error("Download unavailable");
+      const blob = await res.blob();
+      const el = document.createElement("a");
+      el.href = URL.createObjectURL(blob);
+      el.download =
+        "invoice." +
+        ({ "image/jpeg": "jpg", "image/png": "png", "application/pdf": "pdf" }[blob.type] || "json");
+      el.click();
+      setTimeout(() => URL.revokeObjectURL(el.href), 1000);
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  return (
+    <>
+      <button type="button" className={className} onClick={download}>
+        {children}
+      </button>
+      {error && <span role="alert">{error}</span>}
+    </>
+  );
+}
 type Category = { category_id: string; label: string; rate: string };
 function Timeline({ job }: { job: Job }) {
   const [events, setEvents] = useState<Event[]>([]);
@@ -69,9 +113,9 @@ function Timeline({ job }: { job: Job }) {
           </small>
           {e.details.actor} {e.details.reason || e.details.error}
           {e.details.version && (
-            <a href={api + "/" + job.job_id + "/result?version=" + e.details.version}>
+            <FileLink href={api + "/" + job.job_id + "/result?version=" + e.details.version}>
               Download revision {e.details.version}
-            </a>
+            </FileLink>
           )}
         </p>
       ))}
@@ -151,6 +195,31 @@ export function Detail({
       setBusy(false);
     }
   }
+  const [image, setImage] = useState("");
+  useEffect(() => {
+    if (!r) return;
+    let current = true,
+      href = "";
+    setImage("");
+    fetchApi(base + "/preview?page=" + page)
+      .then((res) => {
+        if (!res.ok) throw new Error("Preview unavailable");
+        return res.blob();
+      })
+      .then((blob) => {
+        if (current) {
+          href = URL.createObjectURL(blob);
+          setImage(href);
+        }
+      })
+      .catch((e) => {
+        if (current) setError(errorText(e));
+      });
+    return () => {
+      current = false;
+      if (href) URL.revokeObjectURL(href);
+    };
+  }, [base, page, r]);
   const box = evidence?.Box;
   const issues = r?.Issues || [];
   const headers = ["Vendor", "InvoiceID", "InvoiceDate", "Currency", "PurchaseOrder"] as const;
@@ -167,15 +236,15 @@ export function Detail({
           <h1>{r?.Vendor || job.name}</h1>
         </div>
         <div className="actions">
-          <a href={api + base + "/source"}>
+          <FileLink href={api + base + "/source"}>
             <Download />
             Source
-          </a>
+          </FileLink>
           {r && (
-            <a className="primary" href={api + base + "/result"}>
+            <FileLink className="primary" href={api + base + "/result"}>
               <Download />
               Result JSON
-            </a>
+            </FileLink>
           )}
         </div>
       </div>
@@ -253,11 +322,15 @@ export function Detail({
             </div>
             <div className="paper">
               <div style={{ width: zoom + "%" }}>
-                <img
-                  src={api + base + "/preview?page=" + page}
-                  alt={"Invoice page " + page}
-                  onLoad={() => mark.current?.scrollIntoView({ block: "nearest" })}
-                />
+                {image ? (
+                  <img
+                    src={image}
+                    alt={"Invoice page " + page}
+                    onLoad={() => mark.current?.scrollIntoView({ block: "nearest" })}
+                  />
+                ) : (
+                  <p>{error || "Loading page…"}</p>
+                )}
                 {box && (
                   <span
                     ref={mark}
