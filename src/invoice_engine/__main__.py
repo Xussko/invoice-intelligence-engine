@@ -18,7 +18,7 @@ def main():
     gen.add_argument("--out", type=Path, required=True)
     process = commands.add_parser("process")
     process.add_argument("path", type=Path)
-    process.add_argument("--mode", choices=["offline"], default="offline")
+    process.add_argument("--mode", choices=["offline", "bedrock"], default="offline")
     process.add_argument("--catalog", type=Path, default=DEFAULT)
     process.add_argument("--out", type=Path)
     get = commands.add_parser("get")

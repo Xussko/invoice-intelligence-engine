@@ -6,7 +6,7 @@
 | C1 Domain | 22 pytest cases passed, including JSON Schema round trips and integer property oracle. Repeat delivery belongs to C5. |
 | C2 CLI | 27 tests passed including renamed independent PDFs, changed products, process restart, lease fencing and replay. CLI clean PDF gross 126.95. Fixed 90/30 split in data/manifest.json. |
 | C3 Documents | 39 tests passed on Windows, including real Tesseract 5.5.4 scans, mixed PDF, JPEG and rotation. See documents.md. |
-| C4 Classification | Pending tool validation and usage |
+| C4 Classification | 8 focused model tests passed with a simulated Converse client. Real Bedrock remains unverified. |
 | C5 API | Pending reviews, recovery and Postman |
 | C6 Browser | Pending desktop and narrow layout tests |
 | C7 Infrastructure | Pending template and event tests |

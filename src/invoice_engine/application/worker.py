@@ -1,5 +1,6 @@
 """One claim per invocation. IO runs outside of SQLite write transactions."""
 
+from invoice_engine.adapters.bedrock import ProviderError, classify, configured, totals
 from invoice_engine.adapters.document import InvalidDocument
 from invoice_engine.adapters.local import Conflict, Store
 from invoice_engine.adapters.sandbox import isolated
@@ -17,11 +18,20 @@ def work(store: Store, jid: str | None = None):
         doc = parse(isolated((store.files / job["id"]).read_bytes()))
         store.move(job, "CLASSIFYING")
         policy = Policy.parse(job["policy"], job["catalog"])
-        if job["mode"] != "offline":
-            raise ValueError("Unsupported mode")
-        doc = offline(doc, policy)
+        usage = None
+        if job["mode"] == "offline":
+            doc = offline(doc, policy)
+        else:
+            client, model, region = configured()
+            ledger = store.calls(job)
+            doc = classify(
+                doc, policy, client, model, region, ledger, lambda call: store.meter(job, call)
+            )
+            usage = totals(ledger)
         store.move(job, "VALIDATING")
-        return store.publish(job, doc)
+        return store.publish(job, doc, usage)
+    except ProviderError:
+        store.move(job, "RETRY_PENDING" if job["attempt"] < 3 else "FAILED", "provider_unavailable")
     except Conflict:
         raise
     except InvalidDocument:

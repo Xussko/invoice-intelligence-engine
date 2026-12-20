@@ -169,6 +169,21 @@ class Store:
             log(db, job["id"], status, error=error)
             job["status"] = status
 
+    def calls(self, job):
+        with self.tx(False) as db:
+            return [
+                json.loads(r[0])
+                for r in db.execute(
+                    "SELECT payload FROM events WHERE job=? AND kind='MODEL_CALL' ORDER BY seq",
+                    (job["id"],),
+                )
+            ]
+
+    def meter(self, job, call):
+        with self.tx() as db:
+            self.fence(db, job)
+            log(db, job["id"], "MODEL_CALL", attempt=job["attempt"], **call)
+
     def publish(self, job, doc: Invoice, usage=None):
         with self.tx() as db:
             self.fence(db, job)
