@@ -1,0 +1,492 @@
+import {
+  AlertCircle,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  Download,
+  History,
+  Minus,
+  Plus,
+  ScanLine,
+} from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import {
+  api,
+  type Change,
+  type Evidence,
+  errorText,
+  type Job,
+  label,
+  percentage,
+  type Result,
+  request,
+  shortDate,
+} from "./client";
+
+type Event = {
+  kind: string;
+  time: string;
+  details: { reason?: string; actor?: string; version?: number; error?: string };
+};
+type Category = { category_id: string; label: string; rate: string };
+function Timeline({ job }: { job: Job }) {
+  const [events, setEvents] = useState<Event[]>([]);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let live = true;
+    async function load() {
+      let cursor: number | null = 0;
+      const rows: Event[] = [];
+      try {
+        while (cursor !== null && live) {
+          const part: { items: Event[]; cursor: number | null } = await request(
+            "/" + job.job_id + "/events?cursor=" + cursor,
+          );
+          rows.push(...part.items);
+          cursor = part.cursor;
+        }
+        if (live) setEvents(rows.reverse());
+      } catch (e) {
+        setError(errorText(e));
+      }
+    }
+    load();
+    return () => {
+      live = false;
+    };
+  }, [job.job_id]);
+  return (
+    <details>
+      <summary>
+        <History />
+        Activity &amp; revisions
+      </summary>
+      {error && <p role="alert">{error}</p>}
+      {events.map((e) => (
+        <p key={e.time + e.kind}>
+          <small>
+            {shortDate(e.time)} · {label(e.kind)}
+          </small>
+          {e.details.actor} {e.details.reason || e.details.error}
+          {e.details.version && (
+            <a href={api + "/" + job.job_id + "/result?version=" + e.details.version}>
+              Download revision {e.details.version}
+            </a>
+          )}
+        </p>
+      ))}
+    </details>
+  );
+}
+export function Detail({
+  job,
+  reload,
+  badge,
+}: {
+  job: Job;
+  reload: () => void;
+  badge: React.ReactNode;
+}) {
+  const r = job.result,
+    base = "/" + job.job_id;
+  const [evidence, setEvidence] = useState<Evidence>(),
+    [page, setPage] = useState(1),
+    [zoom, setZoom] = useState(100),
+    [error, setError] = useState("");
+  const [changes, setChanges] = useState<Change[]>([]),
+    [reason, setReason] = useState(""),
+    [ack, setAck] = useState<string[]>([]),
+    [preview, setPreview] = useState<Result>(),
+    [busy, setBusy] = useState(false);
+  const mark = useRef<HTMLSpanElement>(null);
+  const pages = Math.max(
+    1,
+    ...(r?.InvoiceLineItems.flatMap((i) => i.Evidence.map((e) => e.Page)) || []),
+    ...Object.values(r?.Fields || {}).map((e) => e.Page),
+  );
+  const cats = job.categories as unknown as Category[];
+  const editable = job.can_review;
+  const dirty = !!(changes.length || reason || ack.length);
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+  function show(ev: Evidence) {
+    setEvidence(ev);
+    setPage(ev.Page);
+    setTimeout(
+      () => mark.current?.scrollIntoView({ behavior: "smooth", block: "center", inline: "center" }),
+      80,
+    );
+  }
+  function edit(field: Change["field"], value: string, line_id?: string) {
+    setPreview(undefined);
+    const rest = changes.filter((c) => !(c.field === field && c.line_id === line_id));
+    setChanges(value ? [...rest, { field, value, line_id }] : rest);
+  }
+  async function submit(commit: boolean) {
+    setBusy(true);
+    setError("");
+    try {
+      const next = await request<Result>(base + "/reviews?preview=" + !commit, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ expected_version: job.version, reason, changes, acknowledge: ack }),
+      });
+      if (commit) {
+        setPreview(undefined);
+        setChanges([]);
+        setReason("");
+        setAck([]);
+        reload();
+      } else setPreview(next);
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+  const box = evidence?.Box;
+  const issues = r?.Issues || [];
+  const headers = ["Vendor", "InvoiceID", "InvoiceDate", "Currency", "PurchaseOrder"] as const;
+  return (
+    <>
+      <div className="spread heading">
+        <div>
+          <div className="flex">
+            {badge}
+            <small>
+              {job.mode} · Attempt {job.attempt} · v{job.version}
+            </small>
+          </div>
+          <h1>{r?.Vendor || job.name}</h1>
+        </div>
+        <div className="actions">
+          <a href={api + base + "/source"}>
+            <Download />
+            Source
+          </a>
+          {r && (
+            <a className="primary" href={api + base + "/result"}>
+              <Download />
+              Result JSON
+            </a>
+          )}
+        </div>
+      </div>
+      {!r ? (
+        <section className="panel">
+          <h2 aria-live="polite">{job.error ? label(job.error) : "Processing invoice…"}</h2>
+          {job.can_retry ? (
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await request(base + "/retry", { method: "POST" });
+                  reload();
+                } catch (e) {
+                  setError(errorText(e));
+                }
+              }}
+            >
+              Retry processing
+            </button>
+          ) : (
+            job.error === "invalid_document" && <p>Upload an unlocked, readable PDF or image.</p>
+          )}
+          {error && <p role="alert">{error}</p>}
+          <Timeline key={job.status + job.version} job={job} />
+        </section>
+      ) : (
+        <div className="split">
+          <section className="viewer">
+            <div className="spread bar">
+              <div className="flex">
+                <button
+                  type="button"
+                  aria-label="Previous page"
+                  disabled={page === 1}
+                  onClick={() => {
+                    setEvidence(undefined);
+                    setPage(page - 1);
+                  }}
+                >
+                  <ChevronLeft />
+                </button>
+                {page} / {pages}
+                <button
+                  type="button"
+                  aria-label="Next page"
+                  disabled={page >= pages}
+                  onClick={() => {
+                    setEvidence(undefined);
+                    setPage(page + 1);
+                  }}
+                >
+                  <ChevronRight />
+                </button>
+              </div>
+              <div className="flex">
+                <button
+                  type="button"
+                  aria-label="Zoom out"
+                  disabled={zoom <= 75}
+                  onClick={() => setZoom(zoom - 25)}
+                >
+                  <Minus />
+                </button>
+                {zoom}%
+                <button
+                  type="button"
+                  aria-label="Zoom in"
+                  disabled={zoom >= 225}
+                  onClick={() => setZoom(zoom + 25)}
+                >
+                  <Plus />
+                </button>
+              </div>
+            </div>
+            <div className="paper">
+              <div style={{ width: zoom + "%" }}>
+                <img
+                  src={api + base + "/preview?page=" + page}
+                  alt={"Invoice page " + page}
+                  onLoad={() => mark.current?.scrollIntoView({ block: "nearest" })}
+                />
+                {box && (
+                  <span
+                    ref={mark}
+                    className="highlight"
+                    style={{
+                      left: box[0] * 100 + "%",
+                      top: box[1] * 100 + "%",
+                      width: (box[2] - box[0]) * 100 + "%",
+                      height: (box[3] - box[1]) * 100 + "%",
+                    }}
+                  />
+                )}
+              </div>
+            </div>
+            <div className="caption">
+              <ScanLine />
+              {evidence
+                ? evidence.Source + " · " + evidence.Text + (box ? "" : " · Position unavailable")
+                : "Select a field or product to locate it on the page."}
+            </div>
+          </section>
+          <section className="panel">
+            {issues.length > 0 && (
+              <aside>
+                <strong>
+                  <AlertCircle />
+                  Review required
+                </strong>
+                {issues.map((i) => (
+                  <div key={i}>{label(i)}</div>
+                ))}
+                {job.duplicate && (
+                  <a target="_blank" rel="noreferrer" href={"#" + job.duplicate}>
+                    Open related invoice
+                  </a>
+                )}
+              </aside>
+            )}
+            <div className="spread">
+              <h2>Invoice details</h2>
+              <small>{r.CatalogVersion}</small>
+            </div>
+            <div className="fields">
+              {headers.map((k, i) => (
+                <div key={k}>
+                  <small>
+                    {["Vendor", "Invoice reference", "Invoice date", "Currency", "Purchase order"][i]}
+                  </small>
+                  <button
+                    className="link"
+                    type="button"
+                    disabled={!r.Fields[k]}
+                    onClick={() => show(r.Fields[k])}
+                  >
+                    {r[k] || "Unresolved"}
+                  </button>
+                  {editable && !r[k] && k !== "PurchaseOrder" && (
+                    <input
+                      placeholder={"Enter " + k}
+                      aria-label={k}
+                      onChange={(e) => edit(k, e.target.value)}
+                    />
+                  )}
+                </div>
+              ))}
+            </div>
+            <h2>
+              Line items <b>{r.InvoiceLineItems.length}</b>
+            </h2>
+            {r.InvoiceLineItems.map((line) => (
+              <article
+                className={evidence && line.Evidence.some((e) => e.ID === evidence.ID) ? "selected" : ""}
+                key={line.LineID}
+              >
+                <div className="spread">
+                  <button type="button" className="link" onClick={() => show(line.Evidence[0])}>
+                    <ScanLine />
+                    {line.Description}
+                  </button>
+                  <strong>{line.LinePreTax || "—"}</strong>
+                </div>
+                <small>
+                  {line.LineID} · {line.Quantity || "?"} × {line.UnitPrice || "?"}{" "}
+                  {line.Discount !== "0.00" && " less " + line.Discount} · Tax{" "}
+                  {line.TaxAmount || "pending"}
+                </small>
+                {editable ? (
+                  <select
+                    aria-label={"Category " + line.LineID}
+                    value={
+                      changes.find((c) => c.field === "TaxCategory" && c.line_id === line.LineID)
+                        ?.value ||
+                      line.TaxCategory ||
+                      ""
+                    }
+                    onChange={(e) => edit("TaxCategory", e.target.value, line.LineID)}
+                  >
+                    <option value="">Choose category…</option>
+                    {cats.map((c) => (
+                      <option key={c.category_id} value={c.category_id}>
+                        {c.label} · {percentage(c.rate)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <p>
+                    {line.TaxCategory
+                      ? label(line.TaxCategory) + " · " + percentage(line.TaxRate || "0")
+                      : "Unresolved"}
+                  </p>
+                )}
+                <small>{line.Explanation}</small>
+              </article>
+            ))}
+            <div className="totals">
+              <div>
+                <span>{r.Currency || "Currency unknown"}</span>
+                <span>Printed</span>
+                <span>Calculated</span>
+              </div>
+              {[r.InvoicePreTaxTotals, r.InvoiceTaxTotals, r.InvoicePostTaxTotals].map((v, i) => (
+                <div key={["subtotal", "tax", "total"][i]}>
+                  <strong>{["Subtotal", "Tax", "Total"][i]}</strong>
+                  <span>{r.Printed[["subtotal", "tax", "total"][i]] || "—"}</span>
+                  <strong>{v || "Pending"}</strong>
+                </div>
+              ))}
+            </div>
+            {editable && (
+              <section className="edit">
+                <h2>Resolve review</h2>
+                {issues
+                  .filter((i) =>
+                    [
+                      "duplicate_content",
+                      "duplicate_reference",
+                      "conflicting_revision",
+                      "low_ocr_quality",
+                      "instruction_like_text",
+                      "invalid_decision",
+                      "model_input_review",
+                      "model_budget",
+                      "invalid_tool",
+                      "invalid_model_action",
+                    ].includes(i),
+                  )
+                  .map((i) => (
+                    <label key={i}>
+                      <input
+                        type="checkbox"
+                        checked={ack.includes(i)}
+                        onChange={(e) => {
+                          setPreview(undefined);
+                          setAck(e.target.checked ? [...ack, i] : ack.filter((a) => a !== i));
+                        }}
+                      />{" "}
+                      I verified this issue · {label(i)}
+                    </label>
+                  ))}
+                <details>
+                  <summary>Correct extracted values</summary>
+                  {headers
+                    .filter((k) => r[k] || k === "PurchaseOrder")
+                    .map((k) => (
+                      <label key={k}>
+                        {k}
+                        <input defaultValue={r[k] || ""} onChange={(e) => edit(k, e.target.value)} />
+                      </label>
+                    ))}
+                  {r.InvoiceLineItems.map((l) => (
+                    <div key={l.LineID}>
+                      <strong>{l.Description}</strong>
+                      {(["Quantity", "UnitPrice", "Discount"] as const).map((k) => (
+                        <label key={k}>
+                          {k}
+                          <input
+                            defaultValue={l[k] || ""}
+                            onChange={(e) => edit(k, e.target.value, l.LineID)}
+                          />
+                        </label>
+                      ))}
+                    </div>
+                  ))}
+                </details>
+                <label>
+                  Reason for correction
+                  <textarea
+                    value={reason}
+                    onChange={(e) => {
+                      setPreview(undefined);
+                      setReason(e.target.value);
+                    }}
+                    placeholder="What did you verify?"
+                  />
+                </label>
+                {preview && (
+                  <aside>
+                    <strong>Proposed total</strong>
+                    {r.InvoicePostTaxTotals || "Pending"} <ArrowRight />{" "}
+                    {preview.InvoicePostTaxTotals || "Pending"}
+                    <p>{preview.Issues.map(label).join(", ") || "All issues resolved"}</p>
+                  </aside>
+                )}
+                {error && (
+                  <p role="alert">
+                    {error}{" "}
+                    <a href={location.href} target="_blank" rel="noreferrer">
+                      Compare latest in new tab
+                    </a>
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={busy || reason.trim().length < 3 || !(changes.length || ack.length)}
+                  className="primary"
+                  onClick={() => submit(!!preview)}
+                >
+                  {preview ? "Confirm revision" : "Preview changes"}
+                </button>
+              </section>
+            )}
+            <Timeline key={job.status + job.version} job={job} />
+            <small>
+              {r.Mode} · {r.AIPromptTokens ?? "Unknown"} input / {r.AICompletionTokens ?? "Unknown"}{" "}
+              output tokens
+            </small>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}

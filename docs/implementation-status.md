@@ -8,7 +8,7 @@
 | C3 Documents | 39 tests passed on Windows, including real Tesseract 5.5.4 scans, mixed PDF, JPEG and rotation. See documents.md. |
 | C4 Classification | 8 focused model tests passed with a simulated Converse client. Real Bedrock remains unverified. |
 | C5 API | 51 pytest cases passed. Newman local collection passed 12 assertions on a separate loopback server with the real worker. |
-| C6 Browser | Pending desktop and narrow layout tests |
+| C6 Browser | Static Next build, TypeScript and two Chromium scenarios passed at 1440 and 390 px. Review screenshots and recording in docs. Full usability matrix pending. |
 | C7 Infrastructure | Pending template and event tests |
 | C8 Live | Pending sandbox, approved cost limit, region and model access |
 | C9 Handoff | Pending isolated clone, demo and CI verification |

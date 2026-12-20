@@ -26,3 +26,13 @@ uv run python -m invoice_engine generate --seed 42 --out work/samples
 ```
 
 Use `uv run python -m invoice_engine get JOB_ID` to retrieve a saved result. The first clean upload should give USD 111.30 net, 15.65 tax and 126.95 gross. Repeated uploads create separate review jobs. INVOICE_HOME selects the private state directory and defaults to work/local. Pass --catalog with a CSV path to apply an alternative fictional policy to a new submission.
+
+## Review workspace
+
+![Invoice review with linked evidence](docs/review.png)
+
+Start the [API and worker](docs/api.md). Use Node 24 and pnpm 11.25.0. From web run `pnpm install --frozen-lockfile --ignore-scripts`, then `pnpm build`. From the project root serve with `uv run python -m http.server 3000 --bind 127.0.0.1 --directory web/out`. Open [the inbox](http://127.0.0.1:3000). NEXT_PUBLIC_API overrides the API origin at build time.
+
+Generate samples as above. Upload ambiguous.pdf, select Bundle X to see its location, and use the synthetic order detail that it contains a USB keyboard. Choose Electronics, add the reason, preview 749.59 and confirm. Check revision 1 in Activity. [Watch the browser run](docs/review.webm).
+
+With the three services running and samples generated, run `pnpm exec playwright install chromium --only-shell` then `pnpm test` in web. The tests create synthetic jobs. Run against a separate development database.

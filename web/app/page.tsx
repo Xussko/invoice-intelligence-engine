@@ -1,0 +1,408 @@
+"use client";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  CheckCircle2,
+  ChevronRight,
+  CloudOff,
+  Copy,
+  FileText,
+  FileUp,
+  Inbox,
+  Leaf,
+  LoaderCircle,
+  Search,
+  Upload,
+  X,
+} from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { components } from "../api";
+import { badgeText, errorText, type Job, label, request, shortDate } from "./client";
+import { Detail } from "./review";
+
+type History = components["schemas"]["History"];
+
+function Badge({ status }: { status: string }) {
+  return (
+    <span className={"badge " + status}>
+      <i />
+      {badgeText(status)}
+    </span>
+  );
+}
+
+function Intake({
+  file,
+  close,
+  done,
+}: {
+  file: File | null;
+  close: () => void;
+  done: (id: string) => void;
+}) {
+  const [chosen, setChosen] = useState(file),
+    [busy, setBusy] = useState(false),
+    [error, setError] = useState("");
+  const [url, setUrl] = useState("");
+  const key = useRef(""),
+    dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dialog.current?.showModal();
+  }, []);
+  useEffect(() => {
+    key.current = crypto.randomUUID();
+    setError("");
+    if (chosen) {
+      const href = URL.createObjectURL(chosen);
+      setUrl(href);
+      return () => URL.revokeObjectURL(href);
+    }
+  }, [chosen]);
+  async function send() {
+    if (!chosen) return;
+    setBusy(true);
+    try {
+      const body = new FormData();
+      body.append("file", chosen);
+      const a = await request<components["schemas"]["Accepted"]>("", {
+        method: "POST",
+        headers: { "Idempotency-Key": key.current },
+        body,
+      });
+      done(a.job_id);
+    } catch (e) {
+      setError(errorText(e));
+      setBusy(false);
+    }
+  }
+  return (
+    <dialog
+      ref={dialog}
+      onCancel={(e) => {
+        e.preventDefault();
+        if (!busy) close();
+      }}
+    >
+      <div className="spread">
+        <h2>Upload invoice</h2>
+        <button type="button" disabled={busy} onClick={close} aria-label="Close">
+          <X />
+        </button>
+      </div>
+      <label
+        className="drop"
+        onDrop={(e) => {
+          e.preventDefault();
+          setChosen(e.dataTransfer.files[0]);
+        }}
+        onDragOver={(e) => e.preventDefault()}
+      >
+        <FileUp size={32} />
+        <strong>{chosen?.name || "Drop a document or browse files"}</strong>
+        <small>PDF, JPEG or PNG · 3 MiB maximum · 10 pages</small>
+        <input
+          disabled={busy}
+          type="file"
+          accept=".pdf,.png,.jpeg,.jpg"
+          onChange={(e) => setChosen(e.target.files?.[0] || null)}
+        />
+      </label>
+      {chosen && chosen.size > 3145728 ? (
+        <p role="alert">File too large. Choose a document up to 3 MiB.</p>
+      ) : (
+        chosen &&
+        url &&
+        (chosen.type === "application/pdf" ? (
+          <iframe title="File preview" sandbox="" src={url} />
+        ) : ["image/png", "image/jpeg"].includes(chosen.type) ? (
+          <img className="thumb" src={url} alt="Selected invoice" />
+        ) : null)
+      )}
+      {error && <p role="alert">{error}</p>}
+      <div className="actions">
+        <button type="button" disabled={busy} onClick={close}>
+          Cancel
+        </button>
+        <button
+          type="button"
+          className="primary"
+          disabled={busy || !chosen || chosen.size > 3145728}
+          onClick={send}
+        >
+          {busy ? "Submitting…" : "Process invoice"}
+          <ArrowUpRight />
+        </button>
+      </div>
+    </dialog>
+  );
+}
+export default function Home() {
+  const [id, setId] = useState(""),
+    [items, setItems] = useState<Job[]>([]),
+    [filter, setFilter] = useState("All"),
+    [search, setSearch] = useState(""),
+    [cursor, setCursor] = useState<string | null>(null);
+  const [intake, setIntake] = useState<File | null | undefined>(),
+    [error, setError] = useState(""),
+    [ready, setReady] = useState(false),
+    [job, setJob] = useState<Job | null>(null);
+  const [refresh, setRefresh] = useState(0);
+  const reload = useCallback(() => setRefresh((n) => n + 1), []);
+  useEffect(() => {
+    function update() {
+      setId(location.hash.slice(1));
+      setJob(null);
+      setError("");
+    }
+    update();
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  useEffect(() => {
+    let live = true,
+      timer: number,
+      delay = 700;
+    async function fetchJobs() {
+      if (refresh > 0 && live) setError("");
+      try {
+        let pending = false;
+        if (id) {
+          const j = await request<Job>("/" + id);
+          if (!live) return;
+          setJob(j);
+          pending = !!j.retry_after;
+        } else {
+          const h = await request<History>("?limit=50");
+          if (!live) return;
+          setItems(h.items);
+          setCursor(h.cursor);
+          pending = h.items.some((j) => j.retry_after);
+        }
+        setError("");
+        setReady(true);
+        if (pending) {
+          timer = window.setTimeout(fetchJobs, delay);
+          delay = Math.min(delay * 1.5, 6000);
+        }
+      } catch (e) {
+        if (live) setError(errorText(e));
+      }
+    }
+    fetchJobs();
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [id, refresh]);
+  async function sample() {
+    try {
+      const res = await fetch("/clean.pdf");
+      if (!res.ok) throw new Error("Sample unavailable");
+      setIntake(new File([await res.blob()], "Sample • Office order.pdf", { type: "application/pdf" }));
+    } catch (e) {
+      setError(errorText(e));
+    }
+  }
+  const tabs = ["All", "NEEDS_REVIEW", "COMPLETED", "Processing", "FAILED"];
+  const match = (j: Job, t: string) =>
+    t === "All" || j.status === t || (t === "Processing" && j.retry_after);
+  const filtered = items.filter(
+    (j) =>
+      match(j, filter) &&
+      [j.name, j.result?.InvoiceID, j.result?.Vendor]
+        .join(" ")
+        .toLowerCase()
+        .includes(search.toLowerCase()),
+  );
+  return (
+    <>
+      <header>
+        <nav>
+          <a className="brand" href="/">
+            <span>
+              <Leaf size={22} />
+            </span>
+            Ledgerleaf
+          </a>
+          <span className="rule" />
+          <span className="navTitle">Accounts payable</span>
+          <span className="grow" />
+          <span className="mode">
+            <CloudOff /> Local offline
+          </span>
+        </nav>
+      </header>
+      <main>
+        {error && (
+          <p role="alert">
+            {error}{" "}
+            <button type="button" onClick={reload}>
+              Reconnect
+            </button>
+          </p>
+        )}
+        {id ? (
+          <>
+            <a href="/" className="back">
+              <ArrowLeft /> Invoice inbox
+            </a>
+            {job ? (
+              <Detail key={job.job_id} job={job} reload={reload} badge={<Badge status={job.status} />} />
+            ) : (
+              !error && <p>Loading invoice…</p>
+            )}
+          </>
+        ) : (
+          <>
+            <section className="intro spread">
+              <div>
+                <span className="eyebrow">Review workspace</span>
+                <h1>Invoice inbox</h1>
+              </div>
+              <div className="actions">
+                <button type="button" onClick={sample}>
+                  <FileText />
+                  Try a sample
+                </button>
+                <button type="button" className="primary" onClick={() => setIntake(null)}>
+                  <Upload />
+                  Upload invoice
+                </button>
+              </div>
+            </section>
+            <div className="queue">
+              <div className="tools spread">
+                <div className="tabs">
+                  {tabs.map((t) => (
+                    <button
+                      type="button"
+                      key={t}
+                      aria-pressed={filter === t}
+                      onClick={() => setFilter(t)}
+                    >
+                      {t === "All" ? "All invoices" : badgeText(t)}{" "}
+                      <b>{items.filter((j) => match(j, t)).length}</b>
+                    </button>
+                  ))}
+                </div>
+                <label className="search">
+                  <Search />
+                  <input
+                    aria-label="Search invoices"
+                    placeholder="Search vendor or reference"
+                    type="search"
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                  />
+                </label>
+              </div>
+              <div className="grid labels">
+                <span>Vendor / reference</span>
+                <span>Status</span>
+                <span>Review reason</span>
+                <span>Received</span>
+                <span>Total</span>
+                <span />
+              </div>
+              {filtered.map((j) => (
+                <a className="grid row" key={j.job_id} href={"#" + j.job_id}>
+                  <span className="identity">
+                    <span className="file">
+                      <FileText />
+                    </span>
+                    <span>
+                      <strong>{j.result?.Vendor || j.name}</strong>
+                      <small>
+                        {j.name.startsWith("Sample") && "Sample · "}
+                        {j.result?.InvoiceID || j.name}
+                      </small>
+                    </span>
+                  </span>
+                  <span>
+                    <Badge status={j.status} />
+                  </span>
+                  <span className="reason">
+                    {j.duplicate && <Copy />}
+                    {j.error ? (
+                      label(j.error)
+                    ) : j.result?.Issues[0] ? (
+                      label(j.result.Issues[0])
+                    ) : j.status === "COMPLETED" ? (
+                      <>
+                        <CheckCircle2 />
+                        Reconciled
+                      </>
+                    ) : (
+                      <>
+                        <LoaderCircle className="spin" />
+                        In progress
+                      </>
+                    )}
+                  </span>
+                  <span className="date">{shortDate(j.created)}</span>
+                  <strong className="amount">
+                    {j.result?.InvoicePostTaxTotals
+                      ? j.result.Currency + " " + j.result.InvoicePostTaxTotals
+                      : "—"}
+                  </strong>
+                  <ChevronRight />
+                </a>
+              ))}
+              {!filtered.length && (
+                <div className="empty">
+                  <Inbox size={40} />
+                  <h2>
+                    {ready
+                      ? items.length
+                        ? "No matching invoices"
+                        : "Your inbox is empty"
+                      : "Connecting…"}
+                  </h2>
+                  <p>
+                    {items.length
+                      ? "Change the status or search term."
+                      : "Upload a synthetic invoice or try the sample to see its source and tax decisions."}
+                  </p>
+                </div>
+              )}
+              <div className="spread foot">
+                <span>
+                  {filtered.length} shown · {items.length} loaded
+                </span>
+                {cursor && (
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      try {
+                        const next = await request<History>(
+                          "?limit=50&cursor=" + encodeURIComponent(cursor),
+                        );
+                        setItems([...items, ...next.items]);
+                        setCursor(next.cursor);
+                      } catch (e) {
+                        setError(errorText(e));
+                      }
+                    }}
+                  >
+                    Load older invoices
+                  </button>
+                )}
+              </div>
+            </div>
+            <footer>Fictional tax policy · Synthetic documents only</footer>
+          </>
+        )}
+        {intake !== undefined && (
+          <Intake
+            file={intake}
+            close={() => setIntake(undefined)}
+            done={(key) => {
+              setIntake(undefined);
+              location.hash = key;
+            }}
+          />
+        )}
+      </main>
+    </>
+  );
+}

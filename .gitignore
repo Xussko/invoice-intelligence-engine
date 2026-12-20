@@ -28,3 +28,4 @@ cdk.out/
 !data/clean.pdf
 !docs/*.png
 !docs/brief.pdf
+next-env.d.ts
