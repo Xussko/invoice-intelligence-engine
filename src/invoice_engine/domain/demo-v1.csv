@@ -1,0 +1,6 @@
+category_id,label,rate,description,examples,exclusions
+FOOD_BASIC,Staple foods,0.00,Plain foods and edible wrappers,rice|edible rice paper|oats|plain flour|lentils,printer paper|rice cooker
+STATIONERY,Office stationery,0.05,Writing and printing supplies,printer paper|notebooks|notebook|pens|pencils|envelopes,edible rice paper|notebook computer
+ELECTRONICS,Electronics,0.18,Powered devices and peripherals,keyboard|rice cooker|monitor|notebook computer|printer|usb mouse,printer paper|keyboard cover
+PACKAGING,Packaging,0.05,Protective shipping materials,packing paper|shipping cartons|bubble wrap,printer paper|edible rice paper
+ACCESSORIES,Protective accessories,0.12,Unpowered device protection,keyboard cover|laptop sleeve|monitor cover,monitor stand

@@ -14,5 +14,6 @@ jobs:
       - run: uv sync --locked
       - run: uv run --locked ruff format --check
       - run: uv run --locked ruff check
-      - run: uv run --locked mypy src tests
+      - run: uv run --locked mypy src tests tools
+      - run: uv run --locked python tools/contracts.py && git diff --exit-code contracts
       - run: uv run --locked pytest

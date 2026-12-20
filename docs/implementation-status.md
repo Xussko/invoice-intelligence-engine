@@ -3,7 +3,7 @@
 | Check | Evidence and outstanding work |
 |---|---|
 | C0 Setup | Independent Git root, Python 3.12 and uv lock. Ruff format and lint, mypy and one offline installation test passed on Windows. |
-| C1 Domain | Pending policy, schema and money examples |
+| C1 Domain | 22 pytest cases passed, including JSON Schema round trips and integer property oracle. Repeat delivery belongs to C5. |
 | C2 CLI | Pending generator, scoring and persistence |
 | C3 Documents | Pending native and raster comparison |
 | C4 Classification | Pending tool validation and usage |
