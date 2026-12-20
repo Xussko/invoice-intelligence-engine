@@ -23,7 +23,16 @@ def main():
     process.add_argument("--out", type=Path)
     get = commands.add_parser("get")
     get.add_argument("job_id")
+    evaluation = commands.add_parser("evaluate")
+    evaluation.add_argument("--split", choices=["dev", "holdout"], required=True)
+    evaluation.add_argument("--mode", choices=["offline"], default="offline")
+    evaluation.add_argument("--out", type=Path, default=Path("work/evaluation.json"))
     args = parser.parse_args()
+    if args.command == "evaluate":
+        from .lab.evaluate import evaluate
+
+        evaluate(args.split, args.out)
+        return
     if args.command == "generate":
         from .lab.generate import generate
 

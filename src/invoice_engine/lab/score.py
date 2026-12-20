@@ -78,12 +78,14 @@ def score(pairs):
             )
         )
         c["auto_correct" if ok else "auto_wrong"] += int(auto)
-        if not ok:
+        if not ok or hold:
             problems.append(
                 {
                     "id": truth["meta"]["id"],
                     "status": r.get("Status", "failed"),
                     "issues": r.get("Issues", []),
+                    "expected_totals": truth["totals"],
+                    "variant": truth["meta"]["variant"],
                     "expected": truth["hold"],
                     "totals": totals,
                 }
