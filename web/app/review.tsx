@@ -122,11 +122,15 @@ function Timeline({ job }: { job: Job }) {
     </details>
   );
 }
+export type Draft = { changes: Change[]; reason: string; ack: string[] };
+
 export function Detail({
+  drafts,
   job,
   reload,
   badge,
 }: {
+  drafts: Map<string, Draft>;
   job: Job;
   reload: () => void;
   badge: React.ReactNode;
@@ -137,11 +141,20 @@ export function Detail({
     [page, setPage] = useState(1),
     [zoom, setZoom] = useState(100),
     [error, setError] = useState("");
-  const [changes, setChanges] = useState<Change[]>([]),
-    [reason, setReason] = useState(""),
-    [ack, setAck] = useState<string[]>([]),
-    [preview, setPreview] = useState<Result>(),
-    [busy, setBusy] = useState(false);
+  const draftKey = job.job_id + "/" + job.version;
+  const saved = job.can_review ? drafts.get(draftKey) : undefined;
+  const [changes, setChanges] = useState<Change[]>(saved?.changes ?? []),
+    [reason, setReason] = useState(saved?.reason ?? ""),
+    [ack, setAck] = useState<string[]>(saved?.ack ?? []),
+    [proposal, setProposal] = useState<{ body: string; result: Result }>(),
+    [busy, setBusy] = useState(false),
+    [saving, setSaving] = useState(false);
+  const requestNumber = useRef(0);
+  const body = JSON.stringify({ expected_version: job.version, reason, changes, acknowledge: ack });
+  const preview = proposal?.body === body ? proposal.result : undefined;
+  function edited(field: Change["field"], line?: string) {
+    return changes.find((c) => c.field === field && c.line_id === line)?.value;
+  }
   const mark = useRef<HTMLSpanElement>(null);
   const pages = Math.max(
     1,
@@ -151,6 +164,10 @@ export function Detail({
   const cats = job.categories as unknown as Category[];
   const editable = job.can_review;
   const dirty = !!(changes.length || reason || ack.length);
+  useEffect(() => {
+    if (dirty && editable) drafts.set(draftKey, { changes, reason, ack });
+    else drafts.delete(draftKey);
+  }, [drafts, draftKey, dirty, editable, changes, reason, ack]);
   useEffect(() => {
     if (!dirty) return;
     const warn = (e: BeforeUnloadEvent) => {
@@ -169,30 +186,47 @@ export function Detail({
     );
   }
   function edit(field: Change["field"], value: string, line_id?: string) {
-    setPreview(undefined);
+    invalidate();
     const rest = changes.filter((c) => !(c.field === field && c.line_id === line_id));
     setChanges(value ? [...rest, { field, value, line_id }] : rest);
   }
+  // Edits supersede outstanding previews. A late response must never enable
+  // confirmation for another request, even if the operator changes back.
+  function invalidate() {
+    requestNumber.current++;
+    setBusy(false);
+    setProposal(undefined);
+  }
   async function submit(commit: boolean) {
+    if (busy || (commit && !preview)) return;
+    const sequence = ++requestNumber.current;
     setBusy(true);
+    setSaving(commit);
     setError("");
     try {
       const next = await request<Result>(base + "/reviews?preview=" + !commit, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ expected_version: job.version, reason, changes, acknowledge: ack }),
+        body,
       });
+      if (sequence !== requestNumber.current) return;
+      if (next.JobID !== job.job_id || next.ResultVersion !== job.version + 1)
+        throw new Error("Unexpected revision. Reload to compare.");
       if (commit) {
-        setPreview(undefined);
+        drafts.delete(draftKey);
+        setProposal(undefined);
         setChanges([]);
         setReason("");
         setAck([]);
         reload();
-      } else setPreview(next);
+      } else setProposal({ body, result: next });
     } catch (e) {
-      setError(errorText(e));
+      if (sequence === requestNumber.current) setError(errorText(e));
     } finally {
-      setBusy(false);
+      if (sequence === requestNumber.current) {
+        setSaving(false);
+        setBusy(false);
+      }
     }
   }
   const [image, setImage] = useState("");
@@ -389,6 +423,8 @@ export function Detail({
                   </button>
                   {editable && !r[k] && k !== "PurchaseOrder" && (
                     <input
+                      disabled={saving}
+                      defaultValue={edited(k)}
                       placeholder={"Enter " + k}
                       aria-label={k}
                       onChange={(e) => edit(k, e.target.value)}
@@ -419,6 +455,7 @@ export function Detail({
                 </small>
                 {editable ? (
                   <select
+                    disabled={saving}
                     aria-label={"Category " + line.LineID}
                     value={
                       changes.find((c) => c.field === "TaxCategory" && c.line_id === line.LineID)
@@ -480,10 +517,11 @@ export function Detail({
                   .map((i) => (
                     <label key={i}>
                       <input
+                        disabled={saving}
                         type="checkbox"
                         checked={ack.includes(i)}
                         onChange={(e) => {
-                          setPreview(undefined);
+                          invalidate();
                           setAck(e.target.checked ? [...ack, i] : ack.filter((a) => a !== i));
                         }}
                       />{" "}
@@ -497,7 +535,11 @@ export function Detail({
                     .map((k) => (
                       <label key={k}>
                         {k}
-                        <input defaultValue={r[k] || ""} onChange={(e) => edit(k, e.target.value)} />
+                        <input
+                          disabled={saving}
+                          defaultValue={edited(k) ?? r[k] ?? ""}
+                          onChange={(e) => edit(k, e.target.value)}
+                        />
                       </label>
                     ))}
                   {r.InvoiceLineItems.map((l) => (
@@ -507,7 +549,8 @@ export function Detail({
                         <label key={k}>
                           {k}
                           <input
-                            defaultValue={l[k] || ""}
+                            disabled={saving}
+                            defaultValue={edited(k, l.LineID) ?? l[k] ?? ""}
                             onChange={(e) => edit(k, e.target.value, l.LineID)}
                           />
                         </label>
@@ -518,9 +561,10 @@ export function Detail({
                 <label>
                   Reason for correction
                   <textarea
+                    disabled={saving}
                     value={reason}
                     onChange={(e) => {
-                      setPreview(undefined);
+                      invalidate();
                       setReason(e.target.value);
                     }}
                     placeholder="What did you verify?"

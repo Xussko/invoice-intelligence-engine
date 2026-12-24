@@ -19,6 +19,8 @@ The original checkpoint results below apply to the examples exercised at the tim
 
 Reference matching now runs during initial processing, preview and confirmed review. Duplicate cases include concurrent corrections, reverse worker order, tied timestamps and tax changes on equal net amounts. The application suite passed 80 tests and the packaged offline infrastructure suite passed seven. DynamoDB and S3 were simulated. Existing records remain readable. Recheck older decisions before relying on them, since publication does not retroactively repair historical links.
 
+The browser associates a preview with the exact review submission. Two production-build Chromium regressions verified delayed responses, competing reviewers, download equality and draft restoration. Unsaved edits live only in the mounted tab session for a specific job and version. Back and Forward restore them. A full page reload still requires the operator to heed the unsaved-work warning.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |

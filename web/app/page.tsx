@@ -19,7 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { components } from "../api";
 import { cloud, session, signIn, signOut } from "./auth";
 import { badgeText, errorText, type Job, label, request, shortDate } from "./client";
-import { Detail } from "./review";
+import { Detail, type Draft } from "./review";
 
 type History = components["schemas"]["History"];
 
@@ -147,6 +147,8 @@ export default function Home() {
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
     [job, setJob] = useState<Job | null>(null);
+  // Keep unsaved changes only in this mounted session, never in shared storage.
+  const [drafts] = useState(() => new Map<string, Draft>());
   const [active, setActive] = useState(!cloud);
   useEffect(() => {
     if (cloud)
@@ -285,7 +287,13 @@ export default function Home() {
               <ArrowLeft /> Invoice inbox
             </a>
             {job ? (
-              <Detail key={job.job_id} job={job} reload={reload} badge={<Badge status={job.status} />} />
+              <Detail
+                key={job.job_id + "/" + job.version}
+                drafts={drafts}
+                job={job}
+                reload={reload}
+                badge={<Badge status={job.status} />}
+              />
             ) : (
               !error && <p>Loading invoice…</p>
             )}
