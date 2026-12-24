@@ -1,6 +1,6 @@
 """Normalize asynchronous Textract pages without trusting provider arithmetic."""
 
-from invoice_engine.application.parse import number, parse_date
+from invoice_engine.application.parse import financial_issues, number, parse_date, printed_value
 from invoice_engine.domain.contracts import Evidence, Invoice, Item
 
 SUMMARY = {
@@ -75,18 +75,17 @@ def normalize(responses):
                 if not key:
                     continue
                 ev = evidence(f)
+                if key in ("total", "tax", "subtotal"):
+                    label = f.get("LabelDetection", {}).get("Text") or key
+                    shown = ev.model_copy(update={"Text": f"{label} {ev.Text}"})
+                    printed_value(fields, printed, issues, key, number(ev.Text, True), shown)
+                    continue
                 if key in fields and fields[key].Text != ev.Text:
                     issues.append(
                         "multiple_invoices" if key == "InvoiceID" else "conflicting_" + key
                     )
                 fields[key] = ev
-                if key in ("total", "tax", "subtotal"):
-                    if amount := number(ev.Text, True):
-                        printed[key] = amount
-                    else:
-                        issues.append("invalid_" + key)
-                else:
-                    values[key] = parse_date(ev.Text) if key == "InvoiceDate" else ev.Text
+                values[key] = parse_date(ev.Text) if key == "InvoiceDate" else ev.Text
             for group in doc.get("LineItemGroups", []):
                 for row in group.get("LineItems", []):
                     data: dict = {
@@ -115,11 +114,10 @@ def normalize(responses):
                     text = block.get("Text", "").lower()
                     if any(w in text for w in ("ignore", "system prompt", "instructions")):
                         issues.append("instruction_like_text")
-                    if any(
-                        w in text
-                        for w in ("tax inclusive", "credit note", "invoice discount", "fee")
-                    ):
-                        issues.append("unsupported_terms")
+                    if risks := financial_issues(text):
+                        issues.extend(risks)
+                        ev = evidence({"ValueDetection": block, "PageNumber": block.get("Page", 1)})
+                        fields["risk." + ev.ID] = ev
     return Invoice(
         **values,
         Fields=fields,

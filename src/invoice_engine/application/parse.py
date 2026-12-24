@@ -18,7 +18,46 @@ COLUMNS = {
 ALIASES = {word: key for key, v in COLUMNS.items() for word in v.split("|")}
 REF = r"\b(?:invoice\s*(?:number|no\.?|id|#|ref)|reference|inv\s*#)\s*[:#-]?\s*([a-z0-9][\w./-]*)"
 DATE = r"\bdate\s*:?\s*(\d{4}-\d\d-\d\d|\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{1,2}\s+[a-z]{3}\s+\d{4})"
-UNSUPPORTED = r"\b(?:credit note|tax inclusive|inclusive of tax|shipping fee|freight charge|invoice discount|surcharge|vat included)\b"
+# Financial terms are sticky source issues. Review edits must not erase them.
+TERMS = {
+    "unsupported_credit": r"\bcredit[\s-]+(?:note|memo(?:randum)?)\b",
+    "unsupported_inclusive_tax": (
+        r"\b(?:(?:tax|vat)[\s-]+(?:inclusive|included)|"
+        r"(?:includes?|including|incl\.?|inclusive(?: of)?)\s+(?:sales\s+)?(?:tax|vat))\b"
+    ),
+    "unsupported_invoice_discount": (
+        r"\b(?:invoice[\s-]+(?:level[\s-]+)?discount|discount\s*(?:of\s*)?"
+        r"[:=-]?\s*(?:(?:usd|eur)\s*)?[$€]?\s*\d)"
+    ),
+    "unsupported_charge": (
+        r"\b(?:surcharge|(?:shipping|freight|delivery|handling)\s+(?:fee|charge|cost))\b"
+        r"|\b(?:shipping|freight|delivery|handling|fee)\s*[:=-]?\s*(?:(?:usd|eur)\s*)?[$€]?\s*\d"
+    ),
+}
+
+
+def financial_issues(text: str) -> list[str]:
+    return [code for code, pattern in TERMS.items() if re.search(pattern, text, re.IGNORECASE)]
+
+
+def printed_value(
+    fields: dict[str, Evidence],
+    printed: dict,
+    issues: list[str],
+    key: str,
+    amount: str | None,
+    row: Evidence,
+) -> None:
+    """Preserve all observations. Only consensus can be reconciled."""
+    fields[key if key not in fields else f"{key}.{row.ID}"] = row
+    issue = "ambiguous_" + key
+    if amount is None or (key in printed and printed[key] != amount):
+        issues.append(issue)
+        printed.pop(key, None)
+    elif issue not in issues:
+        printed[key] = amount
+
+
 INJECTION = r"\b(?:ignore|override|instructions|system prompt|approve everything)\b"
 
 
@@ -65,10 +104,20 @@ def header(text: str) -> list[str]:
     return cols if "Description" in cols and "Quantity" in cols and "UnitPrice" in cols else []
 
 
-def parse_row(cols: list[str], row: Evidence, n: int, wrapped: list[Evidence]) -> Item | None:
+def parse_row(cols: list[str], row: Evidence, n: int, wrapped: list[Evidence]) -> Item:
     tokens = row.Text.split()
     if len(tokens) < len(cols):
-        return None
+        # A missing token destroys alignment. Only retain a clear description
+        # and leading quantity. Never invent a price or missing discount.
+        simple = cols == ["Description", "Quantity", "UnitPrice"] and len(tokens) == 2
+        return Item(
+            LineID=f"L{n}",
+            Description=tokens[0] if simple else row.Text,
+            Quantity=number(tokens[1]) if simple else None,
+            UnitPrice=None,
+            Discount=None if "Discount" in cols else "0.00",
+            Evidence=[*wrapped, row],
+        )
     start = cols.index("Description")
     end = len(tokens) - len(cols) + start + 1
     values = tokens[:start] + [" ".join(tokens[start:end])] + tokens[end:]
@@ -86,6 +135,19 @@ def parse_row(cols: list[str], row: Evidence, n: int, wrapped: list[Evidence]) -
         Unit=fields.get("Unit"),
         Extra=extra,
         Evidence=[*wrapped, row],
+    )
+
+
+def is_prose(text: str, columns: list[str]) -> bool:
+    """In an active table, prefer numeric columns over a note-like prefix."""
+    if not re.match(r"^(notes?|terms)\b", text, re.IGNORECASE):
+        return False
+    if not columns:
+        return True
+    # Two numeric cells can form a payable row. A lone price or a
+    # damaged row still needs review, unlike ordinary "Terms: Net 30".
+    return not (
+        re.search(r"\d[.,]\d{2}\s*$", text) or sum(number(t) is not None for t in text.split()) >= 2
     )
 
 
@@ -115,8 +177,6 @@ def parse(rows: list[Evidence]) -> Invoice:
             issues.append("low_ocr_quality")
         if re.search(INJECTION, s, re.IGNORECASE):
             issues.append("instruction_like_text")
-        if re.search(UNSUPPORTED, s, re.IGNORECASE):
-            issues.append("unsupported_terms")
         currencies.update(re.findall(r"\b(?:USD|EUR|GBP|CAD|AUD|JPY)\b", s.upper()))
         if "$" in s:
             currencies.add("USD")
@@ -129,6 +189,9 @@ def parse(rows: list[Evidence]) -> Invoice:
             if len(cols) != len(set(cols)):
                 issues.append("ambiguous_columns")
             continue
+        if risks := financial_issues(s):
+            issues.extend(risks)
+            fields["risk." + row.ID] = row
         if m := re.match(
             r"^(subtotal|sub total|tax|vat|grand total|total|amount due)\s*:?[\s$€]*(?:USD|EUR)?\s*([0-9.,]+)\s*(?:USD|EUR)?$",
             s,
@@ -140,15 +203,10 @@ def parse(rows: list[Evidence]) -> Invoice:
                 "amount due": "total",
                 "sub total": "subtotal",
             }.get(m[1].lower(), m[1].lower())
-            amount = number(m[2], True)
-            if amount is None or (key in printed and printed[key] != amount):
-                issues.append("ambiguous_" + key)
-            elif amount:
-                printed[key] = amount
-                fields[key] = row
+            printed_value(fields, printed, issues, key, number(m[2], True), row)
             cols = []
             continue
-        if re.match(r"^(notes?|terms)\b", s, re.IGNORECASE):
+        if is_prose(s, cols):
             notes.append(Note(Source="extracted", Text=s))
             cols = []
             continue
@@ -178,16 +236,13 @@ def parse(rows: list[Evidence]) -> Invoice:
                 wrapped.append(row)
                 continue
             item = parse_row(cols, row, len(items) + 1, wrapped)
-            if item is None:
-                issues.append("unparsed_row")
-                notes.append(Note(Source="generated", Text="Check row " + row.ID))
-            else:
-                if item.Extra or ("PrintedAmount" in cols and item.PrintedAmount is None):
-                    issues.append(item.LineID + ".check_columns")
-                items.append(item)
+            if item.Extra or ("PrintedAmount" in cols and item.PrintedAmount is None):
+                issues.append(item.LineID + ".check_columns")
+            items.append(item)
             wrapped = []
         elif re.search(r"\d+[.,]\d\d\b", s):
             issues.append("unallocated_amount")
+            fields["risk." + row.ID] = row
     if wrapped:
         issues.append("incomplete_row")
     if len(currencies) > 1:

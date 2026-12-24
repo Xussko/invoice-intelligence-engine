@@ -13,7 +13,11 @@
 | C8 Live | Offline holdout measured at b446406. 21 correct completions, nine held and no wrong completions in 30. Live model, sandbox, cost approval and deployment pending. |
 | C9 Handoff | Clean public clone a8f97e2, 55 application tests, five infrastructure tests, fresh lockfile sync, schema and client regeneration, full CLI demo and production UI build. [PR CI](https://github.com/Xussko/invoice-intelligence-engine/actions/runs/50643436683) passed the offline, review and container jobs. |
 
-## Acceptance evidence
+## Follow-up verification
+
+The original checkpoint results below apply to the examples exercised at the time. They do not establish safe approval for arbitrary layouts. The local parser now retains short rows, preserves each competing printed observation under Fields and withholds a disputed comparison. Unsupported charge, discount, credit and inclusive tax evidence requires review. The same safeguards cover simulated expense summaries and raw lines. The application suite passed 73 cases, including 18 new parser and evidence checks. These changes do not reprocess prior revisions.
+
+## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |
 |---|---|---|
