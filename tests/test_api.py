@@ -58,7 +58,10 @@ def test_preview_recompute_and_audit(system):
     url = a.headers["location"]
     r = work(s, a.json()["job_id"])
     assert r.InvoicePostTaxTotals is None
-    assert c.get(url + "/preview").content.startswith(bytes.fromhex("ffd8"))
+    preview = c.get(url + "/preview", headers={"Origin": "http://127.0.0.1:3000"})
+    assert preview.content.startswith(bytes.fromhex("ffd8"))
+    assert preview.headers["X-Pages"] == "1"
+    assert "X-Pages" in preview.headers["Access-Control-Expose-Headers"]
     body = {
         "expected_version": 1,
         "reason": "Matched purchase record",

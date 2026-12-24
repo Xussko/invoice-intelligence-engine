@@ -21,6 +21,8 @@ Reference matching now runs during initial processing, preview and confirmed rev
 
 The browser associates a preview with the exact review submission. Two production-build Chromium regressions verified delayed responses, competing reviewers, download equality and draft restoration. Unsaved edits live only in the mounted tab session for a specific job and version. Back and Forward restore them. A full page reload still requires the operator to heed the unsaved-work warning.
 
+The document viewer reads the page count from the renderer. Chromium decoded a terms-only second page and followed the evidence link back to page one. The single-page check displayed both disputed gross observations and showed pending totals for a missing price. Local CORS and the synthesized gateway expose the page count. A deployed gateway remains untested.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |

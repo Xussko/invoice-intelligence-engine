@@ -156,11 +156,14 @@ export function Detail({
     return changes.find((c) => c.field === field && c.line_id === line)?.value;
   }
   const mark = useRef<HTMLSpanElement>(null);
-  const pages = Math.max(
-    1,
-    ...(r?.InvoiceLineItems.flatMap((i) => i.Evidence.map((e) => e.Page)) || []),
-    ...Object.values(r?.Fields || {}).map((e) => e.Page),
-  );
+  const [pageCount, setPageCount] = useState<number>();
+  const pages =
+    pageCount ??
+    Math.max(
+      1,
+      ...(r?.InvoiceLineItems.flatMap((i) => i.Evidence.map((e) => e.Page)) || []),
+      ...Object.values(r?.Fields || {}).map((e) => e.Page),
+    );
   const cats = job.categories as unknown as Category[];
   const editable = job.can_review;
   const dirty = !!(changes.length || reason || ack.length);
@@ -238,6 +241,9 @@ export function Detail({
     fetchApi(base + "/preview?page=" + page)
       .then((res) => {
         if (!res.ok) throw new Error("Preview unavailable");
+        // Evidence may cover only part of the file, for example a terms-only page.
+        const count = Number(res.headers.get("X-Pages"));
+        if (current && Number.isInteger(count) && count >= 1 && count <= 10) setPageCount(count);
         return res.blob();
       })
       .then((blob) => {
@@ -256,6 +262,9 @@ export function Detail({
   }, [base, page, r]);
   const box = evidence?.Box;
   const issues = r?.Issues || [];
+  const observations = Object.entries(r?.Fields ?? {}).filter(
+    ([key]) => key.startsWith("risk.") || issues.includes("ambiguous_" + key.split(".")[0]),
+  );
   const headers = ["Vendor", "InvoiceID", "InvoiceDate", "Currency", "PurchaseOrder"] as const;
   return (
     <>
@@ -396,6 +405,17 @@ export function Detail({
                 {issues.map((i) => (
                   <div key={i}>{label(i)}</div>
                 ))}
+                {observations.map(([key, source]) => (
+                  <div key={key}>
+                    <button type="button" className="link" onClick={() => show(source)}>
+                      {source.Text}
+                    </button>
+                    <small>Page {source.Page}</small>
+                  </div>
+                ))}
+                {issues.some((issue) => issue.startsWith("unsupported_")) && (
+                  <p>Request a corrected invoice before approving these terms.</p>
+                )}
                 {job.duplicate && (
                   <a target="_blank" rel="noreferrer" href={"#" + job.duplicate}>
                     Open related invoice
@@ -482,6 +502,10 @@ export function Detail({
                 <small>{line.Explanation}</small>
               </article>
             ))}
+            {r.InvoicePreTaxTotals === null &&
+              r.InvoiceLineItems.some((line) => line.LinePreTax !== null) && (
+                <p>Known line amounts are provisional. Invoice totals are pending.</p>
+              )}
             <div className="totals">
               <div>
                 <span>{r.Currency || "Currency unknown"}</span>

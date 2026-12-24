@@ -105,6 +105,7 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
         CORSMiddleware,
         allow_origins=[origin],
         allow_methods=["GET", "POST"],
+        expose_headers=["X-Pages"],
         allow_headers=["Content-Type", "Idempotency-Key", "Authorization"],
     )
 

@@ -8,6 +8,9 @@ def test_infra(tmp_path):
     app = App(outdir=str(tmp_path), analytics_reporting=False)
     stack = InvoiceStack(app, "Offline")
     template = Template.from_stack(stack)
+    template.has_resource_properties(
+        "AWS::ApiGatewayV2::Api", {"CorsConfiguration": {"ExposeHeaders": ["X-Pages"]}}
+    )
     template.resource_count_is("AWS::Lambda::Function", 3)
     template.resource_count_is("AWS::CloudWatch::Alarm", 5)
     template.resource_count_is("AWS::Lambda::EventSourceMapping", 3)
