@@ -142,7 +142,11 @@ export default function Home() {
     [items, setItems] = useState<Job[]>([]),
     [filter, setFilter] = useState("All"),
     [search, setSearch] = useState(""),
-    [cursor, setCursor] = useState<string | null>(null);
+    [cursor, setCursor] = useState<string | null>(null),
+    [loadingOlder, setLoadingOlder] = useState(false);
+  const requestedPages = useRef(1);
+  const loadedPages = useRef(1);
+  const oldestLoaded = useRef<string | undefined>(undefined);
   const [intake, setIntake] = useState<File | null | undefined>(),
     [error, setError] = useState(""),
     [ready, setReady] = useState(false),
@@ -183,11 +187,29 @@ export default function Home() {
           setJob(j);
           pending = !!j.retry_after;
         } else {
-          const h = await request<History>("?limit=50");
-          if (!live) return;
-          setItems(h.items);
-          setCursor(h.cursor);
-          pending = h.items.some((j) => j.retry_after);
+          // Refresh a complete window, including pending jobs beyond page one.
+          // Keep the old boundary if new arrivals shift the cursor between polls.
+          const windowRows = new Map<string, Job>();
+          const boundary = oldestLoaded.current;
+          const depth = requestedPages.current;
+          let next: string | null = null;
+          let pages = 0;
+          do {
+            const part: History = await request<History>(
+              "?limit=50" + (next ? "&cursor=" + encodeURIComponent(next) : ""),
+            );
+            if (!live) return;
+            for (const row of part.items) windowRows.set(row.job_id, row);
+            next = part.cursor;
+            pages++;
+          } while (next && (pages < depth || (boundary && !windowRows.has(boundary))));
+          const rows = Array.from(windowRows.values());
+          if (depth > 1) oldestLoaded.current = rows.at(-1)?.job_id;
+          loadedPages.current = pages;
+          setItems(rows);
+          setCursor(next);
+          setLoadingOlder(false);
+          pending = rows.some((j) => j.retry_after);
         }
         setError("");
         setReady(true);
@@ -196,7 +218,10 @@ export default function Home() {
           delay = Math.min(delay * 1.5, 6000);
         }
       } catch (e) {
-        if (live) setError(errorText(e));
+        if (live) {
+          setLoadingOlder(false);
+          setError(errorText(e));
+        }
       }
     }
     fetchJobs();
@@ -418,19 +443,14 @@ export default function Home() {
                 {cursor && (
                   <button
                     type="button"
-                    onClick={async () => {
-                      try {
-                        const next = await request<History>(
-                          "?limit=50&cursor=" + encodeURIComponent(cursor),
-                        );
-                        setItems([...items, ...next.items]);
-                        setCursor(next.cursor);
-                      } catch (e) {
-                        setError(errorText(e));
-                      }
+                    disabled={loadingOlder}
+                    onClick={() => {
+                      setLoadingOlder(true);
+                      requestedPages.current = loadedPages.current + 1;
+                      reload();
                     }}
                   >
-                    Load older invoices
+                    {loadingOlder ? "Loading…" : "Load older invoices"}
                   </button>
                 )}
               </div>

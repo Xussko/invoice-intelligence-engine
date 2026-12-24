@@ -23,6 +23,8 @@ The browser associates a preview with the exact review submission. Two productio
 
 The document viewer reads the page count from the renderer. Chromium decoded a terms-only second page and followed the evidence link back to page one. The single-page check displayed both disputed gross observations and showed pending totals for a missing price. Local CORS and the synthesized gateway expose the page count. A deployed gateway remains untested.
 
+The inbox refreshes the loaded history through its oldest visible page. A 57-job local run with 52 queued retained a search hit through three refreshes and reflected the worker's change to review. A separate browser test simulated a failed page fetch and retry. All nine production-build Chromium scenarios and the offline authentication test passed. Newman passed 12 assertions in ten requests including polling.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |
