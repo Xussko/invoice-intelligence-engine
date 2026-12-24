@@ -119,6 +119,9 @@ def test_cloud_content_order_and_calculated_amounts(store):
     a, b = [store.submit("a", key, data, Policy.read(), key) for key in ("old", "new")]
     second = store.publish(store.read("J#" + b), invoice(), [0, 0])
     assert second.Issues == ["duplicate_content"] and store.get("a", b)["duplicate"] == a
+    early = Review(expected_version=1, reason="Separate order", acknowledge=["duplicate_content"])
+    assert store.review("a", b, early).Issues == ["duplicate_content"]
+    assert not store.read("J#" + b, "DONE#2")
     first = store.publish(store.read("J#" + a), invoice(), [0, 0])
     assert first.Status == "COMPLETED" and not store.get("a", a)["duplicate"]
     assert publish(store, "same", invoice()).Issues == ["duplicate_reference"]
@@ -127,3 +130,25 @@ def test_cloud_content_order_and_calculated_amounts(store):
     assert changed.Issues == ["conflicting_revision"]
     publish(store, "unknown", invoice("other", None))
     assert publish(store, "zero", invoice("other", "FOOD_BASIC")).Issues == ["conflicting_revision"]
+
+
+def test_cloud_exact_copy_corrected_to_another_reference(store):
+    first = publish(store, "first", invoice())
+    other = publish(store, "other", invoice("OTHER"))
+    jid = store.submit("a", "copy", b"first", Policy.read(), "copy")
+    assert store.publish(store.read("J#" + jid), invoice(), [0, 0]).Issues == ["duplicate_content"]
+    change = Review.model_validate(
+        {
+            "expected_version": 1,
+            "reason": "Matched separate order",
+            "changes": [{"field": "InvoiceID", "value": "OTHER"}],
+            "acknowledge": ["duplicate_content"],
+        }
+    )
+    assert store.review("a", jid, change, True).Issues == ["duplicate_reference"]
+    assert store.get("a", jid)["duplicate"] == str(first.JobID)
+    assert store.review("a", jid, change).Issues == ["duplicate_reference"]
+    assert store.get("a", jid)["duplicate"] == str(other.JobID)
+    assert not store.read("J#" + jid, "DONE#2")
+    ack = Review(expected_version=2, reason="Separate order", acknowledge=["duplicate_reference"])
+    assert store.review("a", jid, ack).Status == "COMPLETED"

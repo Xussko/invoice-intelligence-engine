@@ -12,7 +12,7 @@ from botocore.exceptions import ClientError
 from invoice_engine.application.review import correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
-from invoice_engine.domain.duplicates import identity, revision
+from invoice_engine.domain.duplicates import identity, pending_copy, revision
 
 from .bedrock import PROMPT_VERSION
 from .local import Conflict, now
@@ -222,7 +222,9 @@ class Cloud:
         """Fence the business claim and its comparison revision in the publication transaction."""
         owner, jid = job["owner"], job["id"]
         first = self.read("D#" + digest(owner + "\0" + job["digest"]))["id"]
-        exact = first if first != jid else None
+        exact = first if pending_copy(job, first, doc) else None
+        if first != jid and not exact and not self.get(owner, first)["version"]:
+            exact = first
         key = identity(doc)
         business = None
         if key and not exact:
@@ -318,7 +320,7 @@ class Cloud:
         candidate = dict(
             job, version=v, facts=facts, usage=usage, error=None, business=claim, duplicate=target
         )
-        details = {"version": v, "issues": result.Issues}
+        details = {"version": v, "issues": result.Issues, "duplicate": target}
         if edit:
             details.update(actor=job["owner"], **edit.model_dump())
         self.save(candidate, result.Status, extra=extra, details=details)

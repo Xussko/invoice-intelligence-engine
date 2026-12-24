@@ -20,6 +20,15 @@ def identity(doc: Invoice) -> tuple[str, str, str] | None:
     return key if all(key) else None
 
 
+def pending_copy(job, first: str, doc: Invoice) -> bool:
+    """An explicit content decision releases the copy for business matching.
+
+    On review, correct() removes only acknowledged issues from stored facts.
+    A later revision must not resurrect a resolved content hold.
+    """
+    return first != job["id"] and (not job["version"] or "duplicate_content" in doc.Issues)
+
+
 def financials(r: Result) -> tuple:
     """Compare exact amounts from each revision's pinned policy, including unknowns."""
 
@@ -67,7 +76,15 @@ def revision(
             if financials(result) != financials(prior)
             else "duplicate_reference"
         )
-    if code and (target != job["duplicate"] or code not in acknowledged):
+    # A content decision can cover the same invoice with identical amounts.
+    # A different reference target or a financial conflict needs its own decision.
+    accepted = code in acknowledged or (
+        code == "duplicate_reference" and "duplicate_content" in acknowledged
+    )
+    # A primary under review can still move its claim. Do not allow another
+    # completion to be left without an active reference if that happens.
+    settled = prior is not None and prior.Status == "COMPLETED"
+    if code and (target != job["duplicate"] or not accepted or not settled):
         clean = clean.model_copy(update={"Issues": [*issues, code]})
         result = reconcile(clean, *args)
     return clean, result, target

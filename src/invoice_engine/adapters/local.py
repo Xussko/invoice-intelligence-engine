@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
-from invoice_engine.domain.duplicates import identity, revision
+from invoice_engine.domain.duplicates import identity, pending_copy, revision
 
 ACTIVE = ("EXTRACTING", "CLASSIFYING", "VALIDATING")
 
@@ -281,11 +281,14 @@ class Store:
         policy = Policy.parse(job["policy"], job["catalog"])
         key = identity(doc)
         business = json.dumps(key) if key else None
-        first = db.execute(
-            "SELECT id FROM jobs WHERE owner=? AND digest=? ORDER BY rowid LIMIT 1",
+        original = db.execute(
+            "SELECT id,version FROM jobs WHERE owner=? AND digest=? ORDER BY rowid LIMIT 1",
             (job["owner"], job["digest"]),
-        ).fetchone()[0]
-        exact = first if first != jid else None
+        ).fetchone()
+        first = original["id"]
+        # A copy processed first must never claim the original's reference.
+        waiting = first != jid and not original["version"]
+        exact = first if waiting or pending_copy(job, first, doc) else None
         prior = None
         if business and not exact:
             # Only a primary can be a reference target. A later byte-for-byte
@@ -316,7 +319,7 @@ class Store:
             "UPDATE jobs SET version=?,status=?,facts=?,updated=?,lease=NULL,expiry=0,error=NULL WHERE id=?",
             (version, result.Status, doc.model_dump_json(), now(), jid),
         )
-        log(db, jid, result.Status, version=version, issues=result.Issues)
+        log(db, jid, result.Status, version=version, issues=result.Issues, duplicate=target)
         if result.Status == "COMPLETED":
             event = Completion(
                 event_id=uuid4(),

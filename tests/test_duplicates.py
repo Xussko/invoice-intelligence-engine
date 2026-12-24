@@ -88,6 +88,51 @@ def test_concurrent_reference_changes(tmp_path):
     assert sorted(r.Status for r in results) == ["COMPLETED", "NEEDS_REVIEW"]
 
 
+def test_content_acknowledgement_cannot_cover_a_new_reference(tmp_path):
+    s = Store(tmp_path)
+    first = save(s, "first")
+    other = save(s, "other", ref="OTHER")
+    for key, ref, expected in [
+        ("copy", "OTHER", "NEEDS_REVIEW"),
+        ("different", "NEW", "COMPLETED"),
+        ("unchanged", "R-1", "COMPLETED"),
+    ]:
+        jid = s.submit("operator", key, b"first", Policy.read(), key)
+        job = s.claim(jid)
+        s.move(job, "CLASSIFYING")
+        s.move(job, "VALIDATING")
+        facts = Invoice.model_validate_json(s.get("operator", first)["facts"])
+        assert s.publish(job, facts).Issues == ["duplicate_content"]
+        change = edit(ref).model_copy(update={"acknowledge": ["duplicate_content"]})
+        assert s.review("operator", jid, change, True).Status == expected
+        result = s.review("operator", jid, change)
+        assert result.Status == expected
+        if ref == "OTHER":
+            assert s.get("operator", jid)["duplicate"] == other
+            assert result.Issues == ["duplicate_reference"]
+            with s.tx(False) as db:
+                assert not db.execute("SELECT job FROM completions WHERE job=?", (jid,)).fetchall()
+            ack = Review(expected_version=2, reason="Separate order", acknowledge=result.Issues)
+            assert s.review("operator", jid, ack).Status == "COMPLETED"
+        elif ref == "NEW":
+            later = save(s, "later", ref=ref)
+            assert s.get("operator", later)["duplicate"] == jid
+
+
+def test_acknowledgement_cannot_preempt_an_unresolved_primary(tmp_path):
+    s = Store(tmp_path)
+    first = save(s, "original", date=None)
+    second = save(s, "other")
+    ack = Review(expected_version=1, reason="Separate order", acknowledge=["duplicate_reference"])
+    assert s.review("operator", second, ack).Status == "NEEDS_REVIEW"
+    assert s.review("operator", first, edit("moved")).Status == "COMPLETED"
+    assert (
+        s.review("operator", second, ack.model_copy(update={"expected_version": 2})).Status
+        == "COMPLETED"
+    )
+    assert s.get("operator", save(s, "later"))["duplicate"] == second
+
+
 @pytest.mark.parametrize(
     ("original", "changed", "code"),
     [
@@ -113,6 +158,11 @@ def test_digest_order_with_equal_timestamps(tmp_path, monkeypatch, reverse):
     for j in reversed(jobs) if reverse else jobs:
         work(s, j)
         assert work(s, j) is None
+        if reverse and j == jobs[-1]:
+            early = Review(
+                expected_version=1, reason="Separate order", acknowledge=["duplicate_content"]
+            )
+            assert s.review("a", j, early).Issues == ["duplicate_content"]
     assert s.result("a", jobs[0]).Status == "COMPLETED"
     assert s.get("a", jobs[0])["duplicate"] is None
     for j in jobs[1:]:

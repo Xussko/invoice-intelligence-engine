@@ -27,6 +27,8 @@ The inbox refreshes the loaded history through its oldest visible page. A 57-job
 
 Combining a note-like prefix with a missing price exposed another omission. Three truncated product examples now retain their evidence and withhold all invoice totals. Three numbered prose controls still complete. All 86 application cases passed at this checkpoint.
 
+Content acknowledgements now return to reference matching. A corrected copy linked to another invoice stayed held through preview and commit with zero completion records. Explicit resolution produced one event. A linked primary still under review must settle or move its claim first. The latest local run passed 88 application, eight packaged offline infrastructure and nine Chromium cases. Newman passed 11 assertions over nine requests. Its totals vary with polling. The synthetic evaluation retained 65/90 and 21/30 correct automatic results with 25 and nine held respectively, including seven and three unnecessary holds.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |
