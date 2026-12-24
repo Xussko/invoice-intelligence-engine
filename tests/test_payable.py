@@ -93,6 +93,22 @@ def test_incomplete_row_never_contributes_zero():
     assert r.Status == "NEEDS_REVIEW" and r.InvoiceLineItems[0].LinePreTax == "10.00"
 
 
+@pytest.mark.parametrize("text", ["Notes pad 2", "Terms binder 2", "Note cards 2"])
+def test_incomplete_row_with_note_prefix(text):
+    r = result(read(text))
+    assert r.Status == "NEEDS_REVIEW"
+    assert r.InvoicePreTaxTotals is r.InvoiceTaxTotals is r.InvoicePostTaxTotals is None
+    line = r.InvoiceLineItems[1]
+    assert line.Evidence[0].Text == text and line.UnitPrice is None
+
+
+@pytest.mark.parametrize("text", ["Terms Net 30", "Notes: deliver by 5", "Terms: Net 30"])
+def test_numbered_prose_after_table(text):
+    r = result(read(text))
+    assert r.Status == "COMPLETED" and r.InvoicePostTaxTotals == "10.50"
+    assert r.SpecialNotes[0].Text == text
+
+
 @pytest.mark.parametrize(
     ("first", "second", "key"),
     [("Total 10.50", "Amount due 10.49", "total"), ("Tax 0.50", "VAT 1.50", "tax")],

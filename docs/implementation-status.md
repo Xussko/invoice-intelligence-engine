@@ -25,6 +25,8 @@ The document viewer reads the page count from the renderer. Chromium decoded a t
 
 The inbox refreshes the loaded history through its oldest visible page. A 57-job local run with 52 queued retained a search hit through three refreshes and reflected the worker's change to review. A separate browser test simulated a failed page fetch and retry. All nine production-build Chromium scenarios and the offline authentication test passed. Newman passed 12 assertions in ten requests including polling.
 
+Combining a note-like prefix with a missing price exposed another omission. Three truncated product examples now retain their evidence and withhold all invoice totals. Three numbered prose controls still complete. All 86 application cases passed at this checkpoint.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |

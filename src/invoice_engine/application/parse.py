@@ -106,14 +106,20 @@ def header(text: str) -> list[str]:
 
 def parse_row(cols: list[str], row: Evidence, n: int, wrapped: list[Evidence]) -> Item:
     tokens = row.Text.split()
-    if len(tokens) < len(cols):
+    simple = cols == ["Description", "Quantity", "UnitPrice"]
+    trailing_quantity = (
+        simple
+        and len(tokens) >= 2
+        and number(tokens[-1]) is not None
+        and number(tokens[-2]) is None
+    )
+    if len(tokens) < len(cols) or trailing_quantity:
         # A missing token destroys alignment. Only retain a clear description
         # and leading quantity. Never invent a price or missing discount.
-        simple = cols == ["Description", "Quantity", "UnitPrice"] and len(tokens) == 2
         return Item(
             LineID=f"L{n}",
-            Description=tokens[0] if simple else row.Text,
-            Quantity=number(tokens[1]) if simple else None,
+            Description=" ".join(tokens[:-1]) if trailing_quantity else row.Text,
+            Quantity=number(tokens[-1]) if trailing_quantity else None,
             UnitPrice=None,
             Discount=None if "Discount" in cols else "0.00",
             Evidence=[*wrapped, row],
@@ -144,11 +150,14 @@ def is_prose(text: str, columns: list[str]) -> bool:
         return False
     if not columns:
         return True
-    # Two numeric cells can form a payable row. A lone price or a
-    # damaged row still needs review, unlike ordinary "Terms: Net 30".
-    return not (
-        re.search(r"\d[.,]\d{2}\s*$", text) or sum(number(t) is not None for t in text.split()) >= 2
-    )
+    tokens = text.split()
+    if sum(number(t) is not None for t in tokens) >= 2 or re.search(r"\d[.,]\d{2}\s*$", text):
+        return False
+    # A lone quantity may mean a missing price. Keep explicit prose labels
+    # and payment terms distinct from an unlabelled, truncated table row.
+    if re.match(r"^(?:notes?|terms)\s*:|^terms\s+net\s+\d+\b", text, re.IGNORECASE):
+        return True
+    return number(tokens[-1]) is None
 
 
 def parse(rows: list[Evidence]) -> Invoice:
