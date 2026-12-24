@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
-from invoice_engine.domain.money import reconcile
+from invoice_engine.domain.duplicates import identity, revision
 
 ACTIVE = ("EXTRACTING", "CLASSIFYING", "VALIDATING")
 
@@ -83,7 +83,7 @@ class Store:
                     raise Conflict("Request key already used with different content or options")
                 return existing["id"]
             prior = db.execute(
-                "SELECT id FROM jobs WHERE owner=? AND digest=? ORDER BY created DESC LIMIT 1",
+                "SELECT id FROM jobs WHERE owner=? AND digest=? ORDER BY rowid LIMIT 1",
                 (owner, digest),
             ).fetchone()
             tmp = self.files / (jid + ".part")
@@ -175,18 +175,9 @@ class Store:
             policy = Policy.parse(job["policy"], job["catalog"])
             doc = correct(Invoice.model_validate_json(job["facts"]), edit, policy)
             usage = json.loads(job["usage"])
-            if preview:
-                return reconcile(
-                    doc,
-                    policy,
-                    UUID(jid),
-                    job["name"],
-                    datetime.now(UTC),
-                    job["version"] + 1,
-                    usage,
-                )
-            log(db, jid, "VALIDATING", actor=owner, **edit.model_dump())
-            return self.record(db, job, doc, usage)
+            if not preview:
+                log(db, jid, "VALIDATING", actor=owner, **edit.model_dump())
+            return self.record(db, job, doc, usage, edit, preview)
 
     def retry(self, owner, jid):
         with self.tx() as db:
@@ -280,44 +271,43 @@ class Store:
             self.fence(db, job)
             if job["status"] != "VALIDATING":
                 raise Conflict("Validation required")
-            business = None
-            if doc.Vendor and doc.InvoiceID and doc.Currency:
-                business = json.dumps(
-                    [
-                        " ".join(v.casefold().split())
-                        for v in [doc.Vendor, doc.InvoiceID, doc.Currency]
-                    ]
-                )
-            prior = db.execute(
-                "SELECT * FROM jobs WHERE owner=? AND business=? AND id<>? ORDER BY created DESC LIMIT 1",
-                (job["owner"], business, job["id"]),
-            ).fetchone()
-            if job["duplicate"] or prior:
-                code = "duplicate_content"
-                if not job["duplicate"]:
-                    job["duplicate"] = prior["id"]
-                    old = Invoice.model_validate_json(prior["facts"])
-                    code = (
-                        "conflicting_revision"
-                        if (
-                            old.Printed != doc.Printed
-                            or [(i.Quantity, i.UnitPrice, i.Discount) for i in old.Items]
-                            != [(i.Quantity, i.UnitPrice, i.Discount) for i in doc.Items]
-                        )
-                        else "duplicate_reference"
-                    )
-                doc = doc.model_copy(update={"Issues": [*doc.Issues, code]})
-            db.execute(
-                "UPDATE jobs SET business=?,duplicate=?,usage=? WHERE id=?",
-                (business, job["duplicate"], json.dumps(usage), job["id"]),
-            )
             return self.record(db, job, doc, usage)
 
-    def record(self, db, job, doc, usage):
+    def record(self, db, job, doc, usage, edit=None, preview=False):
+        # BEGIN IMMEDIATE serializes identity changes with publication. SQLite
+        # insertion order breaks tied wall-clock stamps and survives worker replay.
         jid = job["id"]
         version = job["version"] + 1
         policy = Policy.parse(job["policy"], job["catalog"])
-        result = reconcile(doc, policy, UUID(jid), job["name"], datetime.now(UTC), version, usage)
+        key = identity(doc)
+        business = json.dumps(key) if key else None
+        first = db.execute(
+            "SELECT id FROM jobs WHERE owner=? AND digest=? ORDER BY rowid LIMIT 1",
+            (job["owner"], job["digest"]),
+        ).fetchone()[0]
+        exact = first if first != jid else None
+        prior = None
+        if business and not exact:
+            # Only a primary can be a reference target. A later byte-for-byte
+            # copy may already be held while its original is still processing.
+            match = db.execute(
+                """SELECT r.result FROM jobs j JOIN revisions r
+                   ON r.job=j.id AND r.version=j.version
+                   WHERE j.owner=? AND j.business=? AND j.id<>? AND j.duplicate IS NULL
+                   ORDER BY j.rowid LIMIT 1""",
+                (job["owner"], business, jid),
+            ).fetchone()
+            if match:
+                prior = Result.model_validate_json(match[0])
+        doc, result, target = revision(
+            job, doc, policy, usage, exact, prior, edit.acknowledge if edit else []
+        )
+        if preview:
+            return result
+        db.execute(
+            "UPDATE jobs SET business=?,duplicate=?,usage=? WHERE id=?",
+            (business, target, json.dumps(usage), jid),
+        )
         db.execute(
             "INSERT INTO revisions VALUES(?,?,?,?)",
             (jid, version, result.model_dump_json(), doc.model_dump_json()),

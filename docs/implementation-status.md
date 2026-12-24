@@ -17,6 +17,8 @@
 
 The original checkpoint results below apply to the examples exercised at the time. They do not establish safe approval for arbitrary layouts. The local parser now retains short rows, preserves each competing printed observation under Fields and withholds a disputed comparison. Unsupported charge, discount, credit and inclusive tax evidence requires review. The same safeguards cover simulated expense summaries and raw lines. The application suite passed 73 cases, including 18 new parser and evidence checks. These changes do not reprocess prior revisions.
 
+Reference matching now runs during initial processing, preview and confirmed review. Duplicate cases include concurrent corrections, reverse worker order, tied timestamps and tax changes on equal net amounts. The application suite passed 80 tests and the packaged offline infrastructure suite passed seven. DynamoDB and S3 were simulated. Existing records remain readable. Recheck older decisions before relying on them, since publication does not retroactively repair historical links.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |

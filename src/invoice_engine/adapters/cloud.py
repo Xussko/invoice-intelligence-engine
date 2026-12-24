@@ -3,9 +3,8 @@
 import json
 import re
 import time
-from datetime import UTC, datetime
 from hashlib import sha256
-from uuid import UUID, uuid4
+from uuid import uuid4
 
 from boto3.dynamodb.types import TypeDeserializer, TypeSerializer
 from botocore.exceptions import ClientError
@@ -13,7 +12,7 @@ from botocore.exceptions import ClientError
 from invoice_engine.application.review import correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
-from invoice_engine.domain.money import reconcile
+from invoice_engine.domain.duplicates import identity, revision
 
 from .bedrock import PROMPT_VERSION
 from .local import Conflict, now
@@ -219,41 +218,77 @@ class Cloud:
             else None,
         }
 
-    def publish(self, job, doc, usage, edit=None, preview=False):
-        policy = Policy.parse(job["policy"].encode(), job["catalog"])
-        extra = []
-        if not edit:
-            flags = list(doc.Issues)
-            if job["duplicate"]:
-                flags.append("duplicate_content")
-            elif doc.Vendor and doc.Currency and doc.InvoiceID:
-                key = "B#" + digest(
+    def match(self, job, doc, extra):
+        """Fence the business claim and its comparison revision in the publication transaction."""
+        owner, jid = job["owner"], job["id"]
+        first = self.read("D#" + digest(owner + "\0" + job["digest"]))["id"]
+        exact = first if first != jid else None
+        key = identity(doc)
+        business = None
+        if key and not exact:
+            # Preserve the original currency spelling of existing index keys.
+            business = "B#" + digest(json.dumps([owner, key[0], key[1], key[2].upper()]))
+        previous = job.get("business")
+        if "business" not in job and job.get("facts"):
+            # Pre-index-metadata revisions stored the claim only in B#.
+            old = Invoice.model_validate_json(self.blob(job["facts"]))
+            if old.Vendor and old.InvoiceID and old.Currency:
+                legacy = "B#" + digest(
                     json.dumps(
-                        [
-                            job["owner"],
-                            doc.Vendor.casefold(),
-                            doc.InvoiceID.casefold(),
-                            doc.Currency,
-                        ]
+                        [owner, old.Vendor.casefold(), old.InvoiceID.casefold(), old.Currency]
                     )
                 )
-                linked = self.read(key)
-                if linked:
-                    job["duplicate"] = linked["id"]
-                    flags.append(
-                        "conflicting_revision"
-                        if linked["printed"] != doc.Printed
-                        else "duplicate_reference"
-                    )
-                else:
-                    extra.append(
-                        self.insert(
-                            {"pk": key, "sk": "META", "id": job["id"], "printed": doc.Printed}
-                        )
-                    )
-            doc = doc.model_copy(update={"Issues": flags})
-        v = int(job["version"]) + 1
-        result = reconcile(doc, policy, UUID(job["id"]), job["name"], datetime.now(UTC), v, usage)
+                if self.read(legacy).get("id") == jid:
+                    previous = legacy
+        if previous and previous != business:
+            extra.append(
+                {
+                    "Delete": {
+                        "TableName": self.table,
+                        "Key": pack({"pk": previous, "sk": "META"}),
+                        "ConditionExpression": "#id = :id",
+                        "ExpressionAttributeNames": {"#id": "id"},
+                        "ExpressionAttributeValues": pack({":id": jid}),
+                    }
+                }
+            )
+        prior = None
+        claim = None
+        if business:
+            linked = self.read(business)
+            if not linked:
+                extra.append(self.insert({"pk": business, "sk": "META", "id": jid}))
+                claim = business
+            elif linked["id"] == jid:
+                claim = business
+            else:
+                peer = self.get(owner, linked["id"])
+                # A peer may have moved between the index and metadata reads.
+                if "business" in peer and peer["business"] != business:
+                    raise Conflict("Invoice reference changed. Reload before retry.")
+                prior = self.result(owner, peer["id"], peer["version"])
+                extra.append(
+                    {
+                        "ConditionCheck": {
+                            "TableName": self.table,
+                            "Key": pack({"pk": peer["pk"], "sk": "META"}),
+                            "ConditionExpression": "generation = :v",
+                            "ExpressionAttributeValues": pack({":v": peer["generation"]}),
+                        }
+                    }
+                )
+        return exact, prior, claim
+
+    def publish(self, job, doc, usage, edit=None, preview=False):
+        if not edit and job["version"]:
+            raise Conflict("Already published")
+        policy = Policy.parse(job["policy"].encode(), job["catalog"])
+        extra: list[dict] = []
+        exact, prior, claim = self.match(job, doc, extra)
+        doc, result, target = revision(
+            job, doc, policy, usage, exact, prior, edit.acknowledge if edit else []
+        )
+        v = result.ResultVersion
         if preview:
             return result
         prefix = f"results/{job['id']}/{v}/{uuid4().hex}"
@@ -280,7 +315,9 @@ class Cloud:
                     }
                 )
             )
-        candidate = dict(job, version=v, facts=facts, usage=usage, error=None)
+        candidate = dict(
+            job, version=v, facts=facts, usage=usage, error=None, business=claim, duplicate=target
+        )
         details = {"version": v, "issues": result.Issues}
         if edit:
             details.update(actor=job["owner"], **edit.model_dump())

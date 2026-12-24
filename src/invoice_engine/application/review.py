@@ -6,6 +6,7 @@ from pydantic import Field, model_validator
 
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Invoice, Item, Record
+from invoice_engine.domain.duplicates import DUPLICATES
 
 
 class Change(Record):
@@ -41,9 +42,7 @@ class Review(Record):
 
 
 ACK = {
-    "duplicate_content",
-    "duplicate_reference",
-    "conflicting_revision",
+    *DUPLICATES,
     "low_ocr_quality",
     "instruction_like_text",
     "invalid_decision",

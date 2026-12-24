@@ -54,3 +54,76 @@ def test_cloud_contract_and_large_publication(store):
     assert store.result("a", jid).ResultVersion == 2
     assert store.read("J#" + jid, "DONE#2")["event"]["type"] == "invoice.completed.v1"
     assert store.timeline("a", jid, 0, 1)["cursor"] == 1
+
+
+def invoice(ref="INV", category="ELECTRONICS", date="2026-08-19"):
+    return Invoice(
+        Vendor="Paper  Works",
+        InvoiceID=ref,
+        InvoiceDate=date,
+        Currency="USD",
+        Items=[
+            Item(
+                LineID="L1",
+                Description="Supply",
+                Quantity="1",
+                UnitPrice="19.00",
+                TaxCategory=category,
+                Evidence=[Evidence(ID="r", Page=1, Text="Supply 1 19.00")],
+            )
+        ],
+    )
+
+
+def publish(store, key, doc, owner="a"):
+    jid = store.submit(owner, key, key.encode(), Policy.read(), key)
+    return store.publish(store.read("J#" + jid), doc, [0, 0])
+
+
+def test_cloud_rekeys_review_and_fences_stale_writes(store):
+    first = publish(store, "one", invoice())
+    temp = publish(store, "two", invoice("TEMP", date=None))
+    jid = str(temp.JobID)
+    edit = Review.model_validate(
+        {
+            "expected_version": 1,
+            "reason": "Confirmed against order",
+            "changes": [
+                {"field": "InvoiceID", "value": " inv "},
+                {"field": "Vendor", "value": "paper works"},
+                {"field": "InvoiceDate", "value": "2026-08-19"},
+            ],
+        }
+    )
+    assert store.review("a", jid, edit, True).Issues == ["duplicate_reference"]
+    assert store.result("a", jid) == temp
+    stale = store.read("J#" + jid)
+    assert store.review("a", jid, edit).Issues == ["duplicate_reference"]
+    assert store.get("a", jid)["duplicate"] == str(first.JobID)
+    assert not store.read("J#" + jid, "DONE#2")
+    with pytest.raises(Conflict):
+        store.publish(stale, invoice("TEMP"), [0, 0])
+    assert publish(store, "three", invoice("TEMP")).Status == "COMPLETED"
+    assert publish(store, "other", invoice(), owner="b").Status == "COMPLETED"
+    ack = Review(
+        expected_version=2, reason="Verified separate orders", acknowledge=["duplicate_reference"]
+    )
+    assert store.review("a", jid, ack).Status == "COMPLETED"
+    with pytest.raises(Conflict):
+        store.review("a", jid, ack)
+    assert store.read("J#" + jid, "DONE#3") and store.result("a", jid, 1) == temp
+
+
+def test_cloud_content_order_and_calculated_amounts(store):
+    data = b"identical bytes"
+    a, b = [store.submit("a", key, data, Policy.read(), key) for key in ("old", "new")]
+    second = store.publish(store.read("J#" + b), invoice(), [0, 0])
+    assert second.Issues == ["duplicate_content"] and store.get("a", b)["duplicate"] == a
+    first = store.publish(store.read("J#" + a), invoice(), [0, 0])
+    assert first.Status == "COMPLETED" and not store.get("a", a)["duplicate"]
+    assert publish(store, "same", invoice()).Issues == ["duplicate_reference"]
+    changed = publish(store, "different", invoice(category="STATIONERY"))
+    assert (first.InvoicePostTaxTotals, changed.InvoicePostTaxTotals) == ("22.42", "19.95")
+    assert changed.Issues == ["conflicting_revision"]
+    publish(store, "unknown", invoice("other", None))
+    assert publish(store, "zero", invoice("other", "FOOD_BASIC")).Issues == ["conflicting_revision"]
