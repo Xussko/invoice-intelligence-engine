@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { expect, type Page } from "@playwright/test";
 
 // Standalone native PDFs keep browser tests independent of the evaluation corpus.
-export async function upload(page: Page, lines: string[], extraPage?: string) {
+export function invoiceFile(lines: string[], extraPage?: string) {
   const ref = randomUUID();
   const python =
     process.env.INVOICE_TEST_PYTHON ||
@@ -31,12 +31,15 @@ c.save()
     ]),
     extraPage || "",
   ]);
+  return { name: ref + ".pdf", mimeType: "application/pdf", buffer: bytes };
+}
+
+export async function upload(page: Page, lines: string[], extraPage?: string) {
+  const file = invoiceFile(lines, extraPage);
   await page.goto("/");
   await page.getByRole("button", { name: "Upload invoice" }).click();
-  await page
-    .locator("input[type=file]")
-    .setInputFiles({ name: ref + ".pdf", mimeType: "application/pdf", buffer: bytes });
+  await page.locator("input[type=file]").setInputFiles(file);
   await page.getByText("Process invoice").click();
   await expect(page.getByText("Invoice details", { exact: true })).toBeVisible({ timeout: 25000 });
-  return ref;
+  return file.name.slice(0, -4);
 }
