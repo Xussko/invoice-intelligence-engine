@@ -1,5 +1,6 @@
-import { test, expect, type Page } from "@playwright/test";
 import fs from "node:fs";
+import { expect, type Page, test } from "@playwright/test";
+
 async function upload(page: Page, file: string) {
   await page.getByRole("button", { name: "Upload invoice" }).click();
   await page.locator("input[type=file]").setInputFiles("../work/samples/" + file);
@@ -39,8 +40,7 @@ test("Review, locate, recalculate, download and retrieve", async ({ page }) => {
 test("Small screen and real OCR", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
-  await expect(page.locator(".row").first()).toBeVisible();
-  await page.screenshot({ path: "../work/mobile.png" });
+  await expect(page.getByRole("button", { name: "Upload invoice" })).toBeVisible();
   await page.getByText("Upload invoice").click();
   await page
     .locator("input[type=file]")
@@ -52,6 +52,13 @@ test("Small screen and real OCR", async ({ page }) => {
   await page.getByRole("button", { name: "Notebook computer" }).click();
   await expect(page.locator(".caption")).toContainText("ocr");
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  // The test may be the first upload in this store. Verify our own inbox row.
+  const id = new URL(page.url()).hash;
+  expect(id).toMatch(/^#[a-f0-9-]{36}$/);
+  await page.getByRole("link", { name: "Invoice inbox" }).click();
+  await expect(page.locator(`.row[href="${id}"]`)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.screenshot({ path: "../work/mobile.png" });
 });
 
 test("Empty queue, sample cancellation and a delayed search response", async ({ page }) => {
