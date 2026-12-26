@@ -1,0 +1,56 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "const": "invoice.completed.v1",
+      "default": "invoice.completed.v1",
+      "title": "Type",
+      "type": "string"
+    },
+    "event_id": {
+      "format": "uuid",
+      "title": "Event Id",
+      "type": "string"
+    },
+    "job_id": {
+      "format": "uuid",
+      "title": "Job Id",
+      "type": "string"
+    },
+    "scope": {
+      "title": "Scope",
+      "type": "string"
+    },
+    "version": {
+      "minimum": 1,
+      "title": "Version",
+      "type": "integer"
+    },
+    "timestamp": {
+      "format": "date-time",
+      "title": "Timestamp",
+      "type": "string"
+    },
+    "schema_version": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schema Version",
+      "type": "string"
+    },
+    "result_ref": {
+      "title": "Result Ref",
+      "type": "string"
+    }
+  },
+  "required": [
+    "event_id",
+    "job_id",
+    "scope",
+    "version",
+    "timestamp",
+    "result_ref"
+  ],
+  "title": "Completion",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema"
+}

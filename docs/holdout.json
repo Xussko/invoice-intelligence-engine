@@ -1,0 +1,396 @@
+{
+  "counts": {
+    "attempts": 30,
+    "failed": 0,
+    "Vendor": 30,
+    "InvoiceID": 30,
+    "Currency": 30,
+    "InvoiceDate": 30,
+    "predicted": 136,
+    "expected": 136,
+    "matched": 136,
+    "known": 134,
+    "known_matched": 134,
+    "abstained": 0,
+    "classified": 134,
+    "extra": 0,
+    "exact": 27,
+    "review": 9,
+    "expected_holds": 6,
+    "caught": 6,
+    "unnecessary": 3,
+    "missed": 0,
+    "auto_correct": 21,
+    "auto_wrong": 0
+  },
+  "by_input": {
+    "skew": {
+      "attempts": 2,
+      "failed": 0,
+      "Vendor": 2,
+      "InvoiceID": 2,
+      "Currency": 2,
+      "InvoiceDate": 2,
+      "predicted": 8,
+      "expected": 8,
+      "matched": 8,
+      "known": 8,
+      "known_matched": 8,
+      "abstained": 0,
+      "classified": 8,
+      "extra": 0,
+      "exact": 2,
+      "review": 2,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 2,
+      "missed": 0,
+      "auto_correct": 0
+    },
+    "native": {
+      "attempts": 18,
+      "failed": 0,
+      "Vendor": 18,
+      "InvoiceID": 18,
+      "Currency": 18,
+      "InvoiceDate": 18,
+      "predicted": 77,
+      "expected": 77,
+      "matched": 77,
+      "known": 75,
+      "known_matched": 75,
+      "abstained": 0,
+      "classified": 75,
+      "extra": 0,
+      "exact": 16,
+      "review": 6,
+      "expected_holds": 6,
+      "caught": 6,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_wrong": 0,
+      "auto_correct": 12
+    },
+    "scan": {
+      "attempts": 2,
+      "failed": 0,
+      "Vendor": 2,
+      "InvoiceID": 2,
+      "Currency": 2,
+      "InvoiceDate": 2,
+      "predicted": 8,
+      "expected": 8,
+      "matched": 8,
+      "known": 8,
+      "known_matched": 8,
+      "abstained": 0,
+      "classified": 8,
+      "extra": 0,
+      "exact": 2,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 2
+    },
+    "rotated": {
+      "attempts": 2,
+      "failed": 0,
+      "Vendor": 2,
+      "InvoiceID": 2,
+      "Currency": 2,
+      "InvoiceDate": 2,
+      "predicted": 8,
+      "expected": 8,
+      "matched": 8,
+      "known": 8,
+      "known_matched": 8,
+      "abstained": 0,
+      "classified": 8,
+      "extra": 0,
+      "exact": 2,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 2
+    },
+    "mixed": {
+      "attempts": 2,
+      "failed": 0,
+      "Vendor": 2,
+      "InvoiceID": 2,
+      "Currency": 2,
+      "InvoiceDate": 2,
+      "predicted": 16,
+      "expected": 16,
+      "matched": 16,
+      "known": 16,
+      "known_matched": 16,
+      "abstained": 0,
+      "classified": 16,
+      "extra": 0,
+      "exact": 2,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 2
+    },
+    "jpeg": {
+      "attempts": 2,
+      "failed": 0,
+      "Vendor": 2,
+      "InvoiceID": 2,
+      "Currency": 2,
+      "InvoiceDate": 2,
+      "predicted": 10,
+      "expected": 10,
+      "matched": 10,
+      "known": 10,
+      "known_matched": 10,
+      "abstained": 0,
+      "classified": 10,
+      "extra": 0,
+      "exact": 1,
+      "review": 1,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 1,
+      "missed": 0,
+      "auto_correct": 1,
+      "auto_wrong": 0
+    },
+    "faint": {
+      "attempts": 2,
+      "failed": 0,
+      "Vendor": 2,
+      "InvoiceID": 2,
+      "Currency": 2,
+      "InvoiceDate": 2,
+      "predicted": 9,
+      "expected": 9,
+      "matched": 9,
+      "known": 9,
+      "known_matched": 9,
+      "abstained": 0,
+      "classified": 9,
+      "extra": 0,
+      "exact": 2,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 2
+    }
+  },
+  "f1": {
+    "FOOD_BASIC": 1.0,
+    "PACKAGING": 1.0,
+    "ACCESSORIES": 1.0,
+    "STATIONERY": 1.0,
+    "ELECTRONICS": 1.0
+  },
+  "macro_f1": 1.0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "accuracy": 1.0,
+  "end_to_end": 1.0,
+  "cases": [
+    {
+      "id": 100,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "1410.71",
+        "126.30",
+        "1537.01"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "1410.71",
+        "126.30",
+        "1537.01"
+      ]
+    },
+    {
+      "id": 101,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "1344.79",
+        "52.25",
+        "1397.04"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "1344.79",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 102,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "1552.02",
+        "96.73",
+        "1648.75"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "1552.02",
+        "96.73",
+        "1648.75"
+      ]
+    },
+    {
+      "id": 103,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "426.93",
+        "20.28",
+        "447.21"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "426.93",
+        "20.28",
+        "447.21"
+      ]
+    },
+    {
+      "id": 115,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "400.97",
+        "47.31",
+        "448.28"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "400.97",
+        "47.31",
+        "448.28"
+      ]
+    },
+    {
+      "id": 116,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "1336.81",
+        "145.29",
+        "1482.10"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "1336.81",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 117,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "275.10",
+        "39.55",
+        "314.65"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "275.10",
+        "39.55",
+        "314.65"
+      ]
+    },
+    {
+      "id": 118,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "1546.84",
+        "120.68",
+        "1667.52"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "1546.84",
+        "120.68",
+        "1667.52"
+      ]
+    },
+    {
+      "id": 96,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L3.check_columns",
+        "L6.missing_amount"
+      ],
+      "expected_totals": [
+        "1337.75",
+        "127.95",
+        "1465.70"
+      ],
+      "variant": "jpeg",
+      "expected": false,
+      "totals": [
+        null,
+        null,
+        null
+      ]
+    }
+  ],
+  "mode": "offline",
+  "split": "holdout",
+  "seed": 42,
+  "commit": "b4464062163c184df3513ad801f6e7eca02b0576",
+  "utc": "2026-12-20T15:02:28.315796+00:00",
+  "python": "3.12.16",
+  "os": "Windows",
+  "policy": "68941727e2f38ce56580bbeb04dabeba031311f1a14e34a7f9b7c5c5e532a4c8",
+  "version": "demo-v1",
+  "prompt": null,
+  "dataset": "89963df0c469157ac2a3829d7c81c1544324e07c05ca73e507101d04a0255d9f",
+  "failures": [],
+  "pages": 32,
+  "calls": 0,
+  "tokens": 0,
+  "provider_cost_usd": "0.00",
+  "retries": 0,
+  "p50_ms": 1339,
+  "p95_ms": 2115
+}

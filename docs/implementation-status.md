@@ -3,14 +3,60 @@
 | Check | Evidence and outstanding work |
 |---|---|
 | C0 Setup | Independent Git root, Python 3.12 and uv lock. Ruff format and lint, mypy and one offline installation test passed on Windows. |
-| C1 Domain | Pending policy, schema and money examples |
-| C2 CLI | Pending generator, scoring and persistence |
-| C3 Documents | Pending native and raster comparison |
-| C4 Classification | Pending tool validation and usage |
-| C5 API | Pending reviews, recovery and Postman |
-| C6 Browser | Pending desktop and narrow layout tests |
-| C7 Infrastructure | Pending template and event tests |
-| C8 Live | Pending sandbox, approved cost limit, region and model access |
-| C9 Handoff | Pending isolated clone, demo and CI verification |
+| C1 Domain | 22 pytest cases passed, including JSON Schema round trips and integer property oracle. Repeat delivery belongs to C5. |
+| C2 CLI | 27 tests passed including renamed independent PDFs, changed products, process restart, lease fencing and replay. CLI clean PDF gross 126.95. Fixed 90/30 split in data/manifest.json. |
+| C3 Documents | 39 tests passed on Windows, including real Tesseract 5.5.4 scans, mixed PDF, JPEG and rotation. See documents.md. |
+| C4 Classification | 8 focused model tests passed with a simulated Converse client. Real Bedrock remains unverified. |
+| C5 API | 51 pytest cases passed. Newman local collection passed 12 assertions on a separate loopback server with the real worker. |
+| C6 Browser | Static Next build, TypeScript and four Chromium scenarios passed at 1440 and 390 px. Includes real scan, failed-job recovery, cancellation and 36-row navigation. |
+| C7 Infrastructure | Five emulator, synthetic event and CDK tests passed including synthesis. Linux ZIP integrity passed. Cloud behavior remains unverified. See aws.md. |
+| C8 Live | Offline holdout measured at b446406. 21 correct completions, nine held and no wrong completions in 30. Live model, sandbox, cost approval and deployment pending. |
+| C9 Handoff | Clean public clone a8f97e2, 55 application tests, five infrastructure tests, fresh lockfile sync, schema and client regeneration, full CLI demo and production UI build. [PR CI](https://github.com/Xussko/invoice-intelligence-engine/actions/runs/50643436683) passed the offline, review and container jobs. |
 
-Docker and AWS CLI were unavailable on the initial Windows host. No live service has been verified.
+## Follow-up verification
+
+The production browser suite passed 11 cases twice on separate fresh stores with retries disabled. The two new lifecycle cases also passed individually on empty stores. They compare uploaded bytes, source download, job identity, displayed money, downloaded results and audit history. The authentication unit test uses a stub. The empty-list and pagination tests intercept list responses. The retry scenario starts with an injected failure.
+
+For a focused run, follow the README local setup and start the API, worker and static site with a fresh shared INVOICE_HOME. In web run `pnpm test spec/lifecycle.spec.ts --retries=0`, or select one case with `-g "Native basket"` or `-g "Reasoned correction"`. The fixture generator uses the project virtual environment unless INVOICE_TEST_PYTHON points to another interpreter with the locked dependencies.
+
+For all 11 scenarios, generate the README samples and run `uv run --locked python tools/demo.py --simulate-failure` before starting the worker. Use the same fresh INVOICE_HOME for the drill and services. In the web test shell set `$env:INVOICE_DRILL="1"` on PowerShell or `export INVOICE_DRILL=1` on POSIX. Run `pnpm test --retries=0`. Stage a new failure on a fresh store before each repeat.
+
+The nine browser scenarios passed in CI order with a staged retry and a Newman upload. On an empty store the mobile OCR scenario initially failed before uploading. It now checks its own inbox row after the scan, including horizontal overflow on both screens. It passed alone on an empty store with the generated samples and the real local worker.
+
+The original checkpoint results below apply to the examples exercised at the time. They do not establish safe approval for arbitrary layouts. The local parser now retains short rows, preserves each competing printed observation under Fields and withholds a disputed comparison. Unsupported charge, discount, credit and inclusive tax evidence requires review. The same safeguards cover simulated expense summaries and raw lines. The application suite passed 73 cases, including 18 new parser and evidence checks. These changes do not reprocess prior revisions.
+
+Reference matching now runs during initial processing, preview and confirmed review. Duplicate cases include concurrent corrections, reverse worker order, tied timestamps and tax changes on equal net amounts. The application suite passed 80 tests and the packaged offline infrastructure suite passed seven. DynamoDB and S3 were simulated. Existing records remain readable. Recheck older decisions before relying on them, since publication does not retroactively repair historical links.
+
+The browser associates a preview with the exact review submission. Two production-build Chromium regressions verified delayed responses, competing reviewers, download equality and draft restoration. Unsaved edits live only in the mounted tab session for a specific job and version. Back and Forward restore them. A full page reload still requires the operator to heed the unsaved-work warning.
+
+The document viewer reads the page count from the renderer. Chromium decoded a terms-only second page and followed the evidence link back to page one. The single-page check displayed both disputed gross observations and showed pending totals for a missing price. Local CORS and the synthesized gateway expose the page count. A deployed gateway remains untested.
+
+The inbox refreshes the loaded history through its oldest visible page. A 57-job local run with 52 queued retained a search hit through three refreshes and reflected the worker's change to review. A separate browser test simulated a failed page fetch and retry. All nine production-build Chromium scenarios and the offline authentication test passed. Newman passed 12 assertions in ten requests including polling.
+
+Combining a note-like prefix with a missing price exposed another omission. Three truncated product examples now retain their evidence and withhold all invoice totals. Three numbered prose controls still complete. All 86 application cases passed at this checkpoint.
+
+Content acknowledgements now return to reference matching. A corrected copy linked to another invoice stayed held through preview and commit with zero completion records. Explicit resolution produced one event. A linked primary still under review must settle or move its claim first. The latest local run passed 88 application, eight packaged offline infrastructure and nine Chromium cases. Newman passed 11 assertions over nine requests. Its totals vary with polling. The synthetic evaluation retained 65/90 and 21/30 correct automatic results with 25 and nine held respectively, including seven and three unnecessary holds.
+
+## Original acceptance evidence
+
+| ID | Status | Reproduction or remaining proof |
+|---|---|---|
+| A01 | verified | CLI single and folder runs, random name and separately authored new layout. See test_native.py and test_demo.py. |
+| A02 | verified | Seven sample variants, fixed 120-invoice manifest and strict policy tests. |
+| A03 | pending | Simulated Converse requests, tool restrictions, coverage, usage and repair passed. A real model must still request a lookup in the selected region. |
+| A04 | verified | Versioned schema, immutable snapshots, separate process reload and revision downloads. |
+| A05 | verified | Golden decimal cases, integer oracle, one-cent discrepancy and null handling. |
+| A06 | pending | Gateway multipart byte equality, stack synthesis and a simulated cloud lifecycle passed. Authenticated deployment and provider calls remain untested. |
+| A07 | verified | Local GET, list, pagination, error paths and [Newman collection](../contracts/collection.json). |
+| A08 | verified | Browser evidence selection, mandatory reason, preview, revision 2 download and original revision reload. |
+| A09 | verified | Local and emulated outages, deadline recovery, stale claims, duplicate delivery and unique completion. Live DLQ redrive is untested. |
+| A10 | verified | [Brief](brief.pdf), [editable source](../tools/brief.py), [walkthrough](walkthrough.md), [operations](api.md) and [deployment guide](aws.md). |
+| A11 | verified | [Offline report](evaluation.md) with held-out failures and raw counts. No live performance figures. |
+
+## Limits and pending operations
+
+Docker was unavailable on the Windows host. Ubuntu CI exercised Compose and Linux imports. Starlette currently emits a deprecation warning for the test client's HTTP transport. Migration remains open. The collection was run with Newman. Desktop Postman and browser sign-in with a real issuer have not been exercised.
+
+No AWS resources were created. Live model evaluation, authorized deployment, alert delivery, spending controls, retention cleanup, permissions under real Cognito groups, and a full sandbox recovery drill remain pending. The repository has no paid workflow or automatically enabled deployment. Never enable them without a named sandbox, identity, model, region and cost approval. See the [AWS procedure](aws.md).
+
+The runtime uses heuristics for invoice layouts and conservative catalog evidence. It cannot guarantee detection of multiple invoices with missing references, hidden PDF text or every unsupported charge. Contradictory printed amounts can require replacement documents. Local shell access grants access to the synthetic database. This project is a demonstration only.
