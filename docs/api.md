@@ -30,3 +30,36 @@ Resolve the original invoice before acknowledging a duplicate against it. A pend
 The key lasts for the lifetime of the owner’s local job. Same content under another key produces a distinct held job. List cursors encode the last creation time and ID. Events use sequence offsets. All queries reapply owner scope. Source downloads return original bytes. Use the JPEG preview for display. Invalid form, unsupported signature and size return 400, 415 and 413 before acceptance. Field validation returns 422. Deep decoding failures are persisted after 202. Stale edits and premature downloads return 409. Absent and inaccessible records return 404. Cloud additionally requires identity and appropriate roles (401/403). Throttling is a gateway concern.
 
 Snapshots and event history can contain sensitive source data. Keep local state private and synthetic. No automatic local expiry. Archive the entire state directory with processes stopped before removing any local data.
+
+### Confirming a review
+
+Both requests use the identical Review JSON and authenticated owner. First
+POST to /v1/invoices/{job_id}/reviews?preview=true and display the returned
+result and issues. Keep the response's Review-Decision header with that draft.
+After explicit confirmation POST to the same route with preview=false and
+echo the value in the Review-Decision request header. A valid edit sent by
+an older client without the header receives 409. A malformed edit still
+receives 422. On conflict discard the decision, keep the edits and pinned
+download, compare the current revision and preview again. Never retry an
+approval by silently fetching a replacement decision.
+
+Equality uses a SHA-256 digest of canonical JSON for the owner, job, revision,
+audit reason, ordered edits, acknowledgement set, effective identity, existing
+link, matched job and its observed revision, comparison result and candidate
+result. Both include the pinned policy digest, normalized issues, status,
+category choices, printed amounts, deltas and calculated financials. Random
+storage identifiers and processing clocks are excluded. This is an optimistic
+concurrency precondition. The API derives all amounts and status and still
+enforces reviewer authorization. A late cloud transaction conflict can leave
+unreferenced staged objects. Only the transaction publishes a revision.
+
+```python
+route = f"/v1/invoices/{job_id}/reviews"
+proposal = client.post(route, params={"preview": True}, json=packet)
+proposal.raise_for_status()
+if reviewer_confirms(proposal.json()):
+    saved = client.post(
+        route, json=packet, headers={"Review-Decision": proposal.headers["Review-Decision"]}
+    )
+    saved.raise_for_status()
+```

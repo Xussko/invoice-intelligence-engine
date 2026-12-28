@@ -16,6 +16,11 @@ from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Evidence
 
 
+def commit(store, owner, jid, edit):
+    preview = store.review(owner, jid, edit, True)
+    return store.review(owner, jid, edit, decision=preview.decision)
+
+
 def make_pdf(images=(), native_rows=1, scan=False):
     stream = io.BytesIO()
     canvas = Canvas(stream, pagesize=(612, 792))
@@ -129,7 +134,7 @@ def test_unreadable_region_is_sticky_after_edit(tmp_path, monkeypatch):
         reason="Order number checked",
         changes=[Change(field="PurchaseOrder", value="PO8")],
     )
-    for result in (r, store.review("tester", jid, edit)):
+    for result in (r, commit(store, "tester", jid, edit)):
         assert result.Status == "NEEDS_REVIEW" and result.InvoicePostTaxTotals is None
         assert "unresolved_image_region" in result.Issues
     with store.tx(False) as db:

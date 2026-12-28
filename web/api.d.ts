@@ -699,7 +699,10 @@ export interface operations {
             query?: {
                 preview?: boolean;
             };
-            header?: never;
+            header?: {
+                /** @description Required when preview is false. Echo the preview response header. */
+                "Review-Decision"?: string | null;
+            };
             path: {
                 job_id: string;
             };
@@ -714,11 +717,20 @@ export interface operations {
             /** @description Successful Response */
             200: {
                 headers: {
+                    /** @description On preview, echo this value to confirm the same decision. */
+                    "Review-Decision"?: string;
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": components["schemas"]["Result"];
                 };
+            };
+            /** @description Preview missing, changed decision or stale revision */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Validation Error */
             422: {

@@ -12,10 +12,10 @@ from botocore.exceptions import ClientError
 from invoice_engine.application.review import correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
-from invoice_engine.domain.duplicates import identity, pending_copy, revision
+from invoice_engine.domain.duplicates import Conflict, identity, pending_copy, reviewed, revision
 
 from .bedrock import PROMPT_VERSION
-from .local import Conflict, now
+from .local import now
 
 
 def pack(row):
@@ -223,8 +223,19 @@ class Cloud:
         owner, jid = job["owner"], job["id"]
         first = self.read("D#" + digest(owner + "\0" + job["digest"]))["id"]
         exact = first if pending_copy(job, first, doc) else None
-        if first != jid and not exact and not self.get(owner, first)["version"]:
-            exact = first
+        peer_version = None
+        if first != jid:
+            # Even a pending original can publish while the copy is in flight.
+            # Fence the observation on which routing to business matching rests.
+            original = self.get(owner, first)
+            if not original["version"]:
+                exact = first
+            if exact:
+                # Published versions cannot return to zero. Once released, the
+                # original may itself be the reference peer. DynamoDB forbids
+                # checking the same item twice in one transaction.
+                self.fence_peer(original, extra)
+                peer_version = int(original["version"])
         key = identity(doc)
         business = None
         if key and not exact:
@@ -264,35 +275,55 @@ class Cloud:
             elif linked["id"] == jid:
                 claim = business
             else:
+                # Check ownership as well as peer generation. A missing claim
+                # is already fenced by the conditional insert above.
+                extra.append(
+                    {
+                        "ConditionCheck": {
+                            "TableName": self.table,
+                            "Key": pack({"pk": business, "sk": "META"}),
+                            "ConditionExpression": "#id = :id",
+                            "ExpressionAttributeNames": {"#id": "id"},
+                            "ExpressionAttributeValues": pack({":id": linked["id"]}),
+                        }
+                    }
+                )
                 peer = self.get(owner, linked["id"])
                 # A peer may have moved between the index and metadata reads.
                 if "business" in peer and peer["business"] != business:
                     raise Conflict("Invoice reference changed. Reload before retry.")
                 prior = self.result(owner, peer["id"], peer["version"])
-                extra.append(
-                    {
-                        "ConditionCheck": {
-                            "TableName": self.table,
-                            "Key": pack({"pk": peer["pk"], "sk": "META"}),
-                            "ConditionExpression": "generation = :v",
-                            "ExpressionAttributeValues": pack({":v": peer["generation"]}),
-                        }
-                    }
-                )
-        return exact, prior, claim
+                self.fence_peer(peer, extra)
+        return exact, prior, claim, peer_version
 
-    def publish(self, job, doc, usage, edit=None, preview=False):
+    def fence_peer(self, peer, extra):
+        extra.append(
+            {
+                "ConditionCheck": {
+                    "TableName": self.table,
+                    "Key": pack({"pk": peer["pk"], "sk": "META"}),
+                    "ConditionExpression": "generation = :v",
+                    "ExpressionAttributeValues": pack({":v": peer["generation"]}),
+                }
+            }
+        )
+
+    def publish(self, job, doc, usage, edit=None, preview=False, *, decision=None):
         if not edit and job["version"]:
             raise Conflict("Already published")
         policy = Policy.parse(job["policy"].encode(), job["catalog"])
         extra: list[dict] = []
-        exact, prior, claim = self.match(job, doc, extra)
+        exact, prior, claim, peer_version = self.match(job, doc, extra)
         doc, result, target = revision(
             job, doc, policy, usage, exact, prior, edit.acknowledge if edit else []
         )
         v = result.ResultVersion
-        if preview:
-            return result
+        if edit:
+            result = reviewed(
+                job, edit, doc, result, target, peer_version, prior, preview, decision
+            )
+            if preview:
+                return result
         prefix = f"results/{job['id']}/{v}/{uuid4().hex}"
         ref = self.blob(prefix + ".json", result.model_dump_json().encode())
         facts = self.blob(prefix + ".facts", doc.model_dump_json().encode())
@@ -328,14 +359,14 @@ class Cloud:
         job.update(candidate)
         return result
 
-    def review(self, owner, jid, edit, preview=False):
+    def review(self, owner, jid, edit, preview=False, *, decision=None):
         job = self.get(owner, jid)
         if job["status"] != "NEEDS_REVIEW" or job["version"] != edit.expected_version:
             raise Conflict("Stale version")
         policy = Policy.parse(job["policy"], job["catalog"])
         job["policy"] = policy.raw.decode()
         doc = correct(Invoice.model_validate_json(self.blob(job["facts"])), edit, policy)
-        return self.publish(job, doc, job["usage"], edit, preview)
+        return self.publish(job, doc, job["usage"], edit, preview, decision=decision)
 
     def retry(self, owner, jid):
         job = self.get(owner, jid)

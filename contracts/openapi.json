@@ -426,6 +426,24 @@
               "default": false,
               "title": "Preview"
             }
+          },
+          {
+            "name": "Review-Decision",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Required when preview is false. Echo the preview response header.",
+              "title": "Review-Decision"
+            },
+            "description": "Required when preview is false. Echo the preview response header."
           }
         ],
         "requestBody": {
@@ -447,7 +465,18 @@
                   "$ref": "#/components/schemas/Result"
                 }
               }
+            },
+            "headers": {
+              "Review-Decision": {
+                "description": "On preview, echo this value to confirm the same decision.",
+                "schema": {
+                  "type": "string"
+                }
+              }
             }
+          },
+          "409": {
+            "description": "Preview missing, changed decision or stale revision"
           },
           "422": {
             "description": "Validation Error",

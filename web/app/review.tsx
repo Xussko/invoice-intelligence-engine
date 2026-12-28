@@ -146,7 +146,7 @@ export function Detail({
   const [changes, setChanges] = useState<Change[]>(saved?.changes ?? []),
     [reason, setReason] = useState(saved?.reason ?? ""),
     [ack, setAck] = useState<string[]>(saved?.ack ?? []),
-    [proposal, setProposal] = useState<{ body: string; result: Result }>(),
+    [proposal, setProposal] = useState<{ body: string; result: Result; decision: string }>(),
     [busy, setBusy] = useState(false),
     [saving, setSaving] = useState(false);
   const requestNumber = useRef(0);
@@ -201,18 +201,23 @@ export function Detail({
     setProposal(undefined);
   }
   async function submit(commit: boolean) {
-    if (busy || (commit && !preview)) return;
+    if (busy || (commit && (!preview || !proposal?.decision))) return;
     const sequence = ++requestNumber.current;
     setBusy(true);
     setSaving(commit);
     setError("");
     try {
-      const next = await request<Result>(base + "/reviews?preview=" + !commit, {
+      const headers = new Headers({ "Content-Type": "application/json" });
+      if (commit && proposal) headers.set("Review-Decision", proposal.decision);
+      const response = await fetchApi(base + "/reviews?preview=" + !commit, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body,
       });
+      const next = await response.json();
       if (sequence !== requestNumber.current) return;
+      if (!response.ok) throw new Error(next.message || "Review failed. Preview again.");
+      const decision = response.headers.get("Review-Decision");
       if (next.JobID !== job.job_id || next.ResultVersion !== job.version + 1)
         throw new Error("Unexpected revision. Reload to compare.");
       if (commit) {
@@ -222,9 +227,17 @@ export function Detail({
         setReason("");
         setAck([]);
         reload();
-      } else setProposal({ body, result: next });
+      } else {
+        if (!decision) throw new Error("Preview is missing its decision. Preview again.");
+        setProposal({ body, result: next, decision });
+      }
     } catch (e) {
-      if (sequence === requestNumber.current) setError(errorText(e));
+      if (sequence === requestNumber.current) {
+        // Keep the draft and pinned download. Only a new deliberate preview
+        // can re-enable confirmation after a dependency or transport failure.
+        setProposal(undefined);
+        setError(errorText(e));
+      }
     } finally {
       if (sequence === requestNumber.current) {
         setSaving(false);

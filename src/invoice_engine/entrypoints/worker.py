@@ -5,8 +5,9 @@ import os
 import time
 from pathlib import Path
 
-from invoice_engine.adapters.local import Conflict, Store
+from invoice_engine.adapters.local import Store
 from invoice_engine.application.worker import work
+from invoice_engine.domain.duplicates import Conflict
 
 
 def main():

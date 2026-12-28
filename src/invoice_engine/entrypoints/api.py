@@ -17,10 +17,11 @@ from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteError
 
 from invoice_engine.adapters.document import MAX_FILE
-from invoice_engine.adapters.local import Conflict, Store
+from invoice_engine.adapters.local import Store
 from invoice_engine.application.review import Review
 from invoice_engine.domain.catalog import DEFAULT, Policy
 from invoice_engine.domain.contracts import Result
+from invoice_engine.domain.duplicates import Conflict, Proposal
 
 ROOT = "/v1/invoices"
 JOB = ROOT + "/{job_id}"
@@ -105,8 +106,8 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
         CORSMiddleware,
         allow_origins=[origin],
         allow_methods=["GET", "POST"],
-        expose_headers=["X-Pages"],
-        allow_headers=["Content-Type", "Idempotency-Key", "Authorization"],
+        expose_headers=["X-Pages", "Review-Decision"],
+        allow_headers=["Review-Decision", "Content-Type", "Idempotency-Key", "Authorization"],
     )
 
     def error(request, status, message, fields=None):
@@ -339,11 +340,40 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
     ):
         return store.timeline(request.state.owner, job_id, cursor, limit)
 
-    @app.post(JOB + "/reviews")
-    def review(request: Request, job_id: str, edit: Review, preview: bool = False) -> Result:
+    @app.post(
+        JOB + "/reviews",
+        responses={
+            200: {
+                "headers": {
+                    "Review-Decision": {
+                        "description": "On preview, echo this value to confirm the same decision.",
+                        "schema": {"type": "string"},
+                    }
+                }
+            },
+            409: {"description": "Preview missing, changed decision or stale revision"},
+        },
+    )
+    def review(
+        request: Request,
+        job_id: str,
+        edit: Review,
+        response: Response,
+        preview: bool = False,
+        decision: Annotated[
+            str | None,
+            Header(
+                alias="Review-Decision",
+                description="Required when preview is false. Echo the preview response header.",
+            ),
+        ] = None,
+    ) -> Result:
         if "reviewer" not in request.state.groups:
             raise HTTPException(403, "Reviewer access required")
-        return store.review(request.state.owner, job_id, edit, preview)
+        result = store.review(request.state.owner, job_id, edit, preview, decision=decision)
+        if isinstance(result, Proposal):
+            response.headers["Review-Decision"] = result.decision
+        return result
 
     @app.post(JOB + "/retry", status_code=202)
     def retry(request: Request, job_id: str) -> Job:

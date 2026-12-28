@@ -6,11 +6,17 @@ from pathlib import Path
 
 import pytest
 
-from invoice_engine.adapters.local import Conflict, Store
+from invoice_engine.adapters.local import Store
 from invoice_engine.application.review import Change, Review
 from invoice_engine.application.worker import work
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Evidence, Invoice, Item
+from invoice_engine.domain.duplicates import Conflict
+
+
+def commit(store, owner, jid, edit):
+    preview = store.review(owner, jid, edit, True)
+    return store.review(owner, jid, edit, decision=preview.decision)
 
 
 def save(store, key, category="STATIONERY", ref="R-1", date="2026-08-19", owner="operator"):
@@ -58,9 +64,9 @@ def test_corrected_duplicate_and_resolution(tmp_path):
     preview = s.review("operator", jid, rev, True)
     assert "duplicate_reference" in preview.Issues
     assert s.get("operator", jid)["duplicate"] is None
-    assert s.review("operator", jid, rev).Status == "NEEDS_REVIEW"
+    assert commit(s, "operator", jid, rev).Status == "NEEDS_REVIEW"
     with pytest.raises(Conflict):
-        s.review("operator", jid, rev)
+        commit(s, "operator", jid, rev)
     s = Store(tmp_path)
     job = s.get("operator", jid)
     assert job["duplicate"] == first
@@ -73,9 +79,9 @@ def test_corrected_duplicate_and_resolution(tmp_path):
     ack = Review(
         expected_version=2, reason="Confirmed separate order", acknowledge=["duplicate_reference"]
     )
-    assert s.review("operator", jid, ack).Status == "COMPLETED"
+    assert commit(s, "operator", jid, ack).Status == "COMPLETED"
     with pytest.raises(Conflict):
-        s.review("operator", jid, ack)
+        commit(s, "operator", jid, ack)
     with s.tx() as db:
         assert db.execute("SELECT count(*) FROM completions where job=?", (jid,)).fetchone()[0] == 1
 
@@ -83,8 +89,19 @@ def test_corrected_duplicate_and_resolution(tmp_path):
 def test_concurrent_reference_changes(tmp_path):
     s = Store(tmp_path)
     jobs = [save(s, k, ref=k, date=None) for k in ("a", "b")]
+
+    def race(jid):
+        # One contender may have seen an empty reference before the other acquired it.
+        try:
+            return commit(s, "operator", jid, edit("same"))
+        except Conflict:
+            assert s.get("operator", jid)["version"] == 1
+            followup = s.review("operator", jid, edit("same"), True)
+            assert "duplicate_reference" in followup.Issues
+            return s.review("operator", jid, edit("same"), decision=followup.decision)
+
     with ThreadPoolExecutor(2) as pool:
-        results = list(pool.map(lambda j: s.review("operator", j, edit("same")), jobs))
+        results = list(pool.map(race, jobs))
     assert sorted(r.Status for r in results) == ["COMPLETED", "NEEDS_REVIEW"]
 
 
@@ -105,7 +122,7 @@ def test_content_acknowledgement_cannot_cover_a_new_reference(tmp_path):
         assert s.publish(job, facts).Issues == ["duplicate_content"]
         change = edit(ref).model_copy(update={"acknowledge": ["duplicate_content"]})
         assert s.review("operator", jid, change, True).Status == expected
-        result = s.review("operator", jid, change)
+        result = commit(s, "operator", jid, change)
         assert result.Status == expected
         if ref == "OTHER":
             assert s.get("operator", jid)["duplicate"] == other
@@ -113,7 +130,7 @@ def test_content_acknowledgement_cannot_cover_a_new_reference(tmp_path):
             with s.tx(False) as db:
                 assert not db.execute("SELECT job FROM completions WHERE job=?", (jid,)).fetchall()
             ack = Review(expected_version=2, reason="Separate order", acknowledge=result.Issues)
-            assert s.review("operator", jid, ack).Status == "COMPLETED"
+            assert commit(s, "operator", jid, ack).Status == "COMPLETED"
         elif ref == "NEW":
             later = save(s, "later", ref=ref)
             assert s.get("operator", later)["duplicate"] == jid
@@ -124,10 +141,10 @@ def test_acknowledgement_cannot_preempt_an_unresolved_primary(tmp_path):
     first = save(s, "original", date=None)
     second = save(s, "other")
     ack = Review(expected_version=1, reason="Separate order", acknowledge=["duplicate_reference"])
-    assert s.review("operator", second, ack).Status == "NEEDS_REVIEW"
-    assert s.review("operator", first, edit("moved")).Status == "COMPLETED"
+    assert commit(s, "operator", second, ack).Status == "NEEDS_REVIEW"
+    assert commit(s, "operator", first, edit("moved")).Status == "COMPLETED"
     assert (
-        s.review("operator", second, ack.model_copy(update={"expected_version": 2})).Status
+        commit(s, "operator", second, ack.model_copy(update={"expected_version": 2})).Status
         == "COMPLETED"
     )
     assert s.get("operator", save(s, "later"))["duplicate"] == second
@@ -162,7 +179,7 @@ def test_digest_order_with_equal_timestamps(tmp_path, monkeypatch, reverse):
             early = Review(
                 expected_version=1, reason="Separate order", acknowledge=["duplicate_content"]
             )
-            assert s.review("a", j, early).Issues == ["duplicate_content"]
+            assert commit(s, "a", j, early).Issues == ["duplicate_content"]
     assert s.result("a", jobs[0]).Status == "COMPLETED"
     assert s.get("a", jobs[0])["duplicate"] is None
     for j in jobs[1:]:
@@ -170,3 +187,57 @@ def test_digest_order_with_equal_timestamps(tmp_path, monkeypatch, reverse):
         assert s.result("a", j).Issues == ["duplicate_content"]
     with s.tx() as db:
         assert db.execute("SELECT count(*) FROM completions").fetchone()[0] == 1
+
+
+@pytest.mark.parametrize(
+    "drift", ["depart", "arrive", "replace", "unrelated", "stable", "new_revision"]
+)
+def test_preview_tracks_only_the_matching_peer(tmp_path, drift):
+    s = Store(tmp_path)
+    jid = save(s, "candidate", ref="candidate", date=None)
+    peer = None
+    if drift != "arrive":
+        peer = save(s, "peer", ref="target", date=None)
+    old = s.result("operator", jid, 1)
+    packet = edit("target")
+    preview = s.review("operator", jid, packet, True)
+    assert preview.Status == ("COMPLETED" if drift == "arrive" else "NEEDS_REVIEW")
+    if drift in ("depart", "replace", "new_revision"):
+        commit(s, "operator", peer, edit("target" if drift == "new_revision" else "away"))
+    if drift in ("arrive", "replace", "unrelated"):
+        save(s, "additional", ref="other" if drift == "unrelated" else "target", date=None)
+    if drift in ("unrelated", "stable"):
+        assert s.review("operator", jid, packet, decision=preview.decision).Issues == preview.Issues
+        return
+    before = s.get("operator", jid)
+    with pytest.raises(Conflict):
+        s.review("operator", jid, packet, decision=preview.decision)
+    assert s.get("operator", jid) == before
+    assert s.result("operator", jid) == old
+    with s.tx(False) as db:
+        assert db.execute("SELECT count(*) FROM completions WHERE job=?", (jid,)).fetchone()[0] == 0
+    updated = s.review("operator", jid, packet, True)
+    assert updated.decision != preview.decision
+    assert updated.InvoicePostTaxTotals == preview.InvoicePostTaxTotals
+    final = s.review("operator", jid, packet, decision=updated.decision)
+    assert final.Status == updated.Status
+    assert s.result("operator", jid, 1) == old
+    with s.tx(False) as db:
+        assert db.execute("SELECT count(*) FROM completions WHERE job=?", (jid,)).fetchone()[
+            0
+        ] == int(drift == "depart")
+
+
+def test_preview_scope_and_changes(tmp_path):
+    s = Store(tmp_path)
+    a, b = [save(s, key, ref=key, date=None) for key in ("one", "two")]
+    packet = edit("NEW")
+    for wrong in (
+        None,
+        "bogus",
+        s.review("operator", b, packet, True).decision,
+        s.review("operator", a, edit("OTHER"), True).decision,
+    ):
+        with pytest.raises(Conflict):
+            s.review("operator", a, packet, decision=wrong)
+    assert s.get("operator", a)["version"] == 1

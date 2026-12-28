@@ -2,9 +2,10 @@
 
 from invoice_engine.adapters.bedrock import ProviderError, classify, configured, totals
 from invoice_engine.adapters.document import InvalidDocument
-from invoice_engine.adapters.local import Conflict, Store
+from invoice_engine.adapters.local import Store
 from invoice_engine.adapters.sandbox import isolated
 from invoice_engine.domain.catalog import Policy
+from invoice_engine.domain.duplicates import Conflict
 
 from .classify import offline
 from .parse import parse

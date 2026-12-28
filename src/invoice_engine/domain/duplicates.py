@@ -1,8 +1,12 @@
 """Shared rules for matching a candidate revision to an existing invoice."""
 
+import json
 from datetime import UTC, datetime
 from decimal import Decimal
+from hashlib import sha256
 from uuid import UUID
+
+from pydantic import Field
 
 from invoice_engine.domain.contracts import Invoice, Result
 
@@ -88,3 +92,49 @@ def revision(
         clean = clean.model_copy(update={"Issues": [*issues, code]})
         result = reconcile(clean, *args)
     return clean, result, target
+
+
+class Conflict(Exception):
+    """An existing request, decision or lease prevents the write."""
+
+
+class Proposal(Result):
+    # The transport exposes this precondition separately from immutable result JSON.
+    decision: str = Field(exclude=True)
+
+
+def material(result: Result | None):
+    if result is None:
+        return None
+    data = result.model_dump(mode="json", exclude={"ProcessingDateTime"})
+    data["Issues"] = sorted(set(result.Issues))
+    return data
+
+
+def reviewed(job, edit, doc, result, target, peer_version, prior, preview, decision):
+    """Bind only relevant dependencies. A different invoice can advance freely.
+
+    The job ID and matched peer ID identify real dependencies. Transaction IDs,
+    wall-clock processing times and staged blob names must never affect equality.
+    """
+    packet = edit.model_dump(mode="json")
+    packet["acknowledge"] = sorted(set(edit.acknowledge))
+    facts = [
+        job["owner"],
+        job["id"],
+        int(job["version"]),
+        job["duplicate"],
+        packet,
+        identity(doc),
+        target,
+        peer_version,
+        material(prior),
+        material(result),
+    ]
+    encoded = json.dumps(facts, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    stamp = sha256(encoded).hexdigest()
+    if preview:
+        return Proposal(**result.model_dump(), decision=stamp)
+    if decision != stamp:
+        raise Conflict("Review decision changed or missing. Preview again before confirming.")
+    return result

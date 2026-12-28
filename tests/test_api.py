@@ -76,10 +76,20 @@ def test_preview_recompute_and_audit(system):
         ).status_code
         == 422
     )
-    calc = c.post(route + "?preview=true", json=body).json()
+    proposal = c.post(
+        route + "?preview=true", json=body, headers={"Origin": "http://127.0.0.1:3000"}
+    )
+    assert c.post(route, json=body).status_code == 409
+    assert "Review-Decision" in proposal.headers["Access-Control-Expose-Headers"]
+    headers = {"Review-Decision": proposal.headers["Review-Decision"]}
+    assert (
+        c.post(route, json={**body, "reason": "Different audit note"}, headers=headers).status_code
+        == 409
+    )
+    calc = proposal.json()
     assert calc["InvoicePostTaxTotals"] is not None
     assert c.get(url).json()["version"] == 1
-    result = c.post(route, json=body).json()
+    result = c.post(route, json=body, headers=headers).json()
     assert result["ResultVersion"] == 2
     assert c.post(route, json=body).status_code == 409
     assert c.get(url + "/result?version=1").json() == json.loads(r.model_dump_json())

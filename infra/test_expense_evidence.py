@@ -12,6 +12,11 @@ from invoice_engine.domain.catalog import Policy
 from invoice_engine.entrypoints.cloud import process
 
 
+def commit(store, owner, jid, edit):
+    preview = store.review(owner, jid, edit, True)
+    return store.review(owner, jid, edit, decision=preview.decision)
+
+
 def val(key, text, page=1):
     return {
         "Type": {"Text": key},
@@ -219,7 +224,7 @@ def test_published_expense(store, monkeypatch, flags, issue):
     )
     assert issue in result.Issues
     assert result.InvoicePostTaxTotals is None
-    for r in (result, store.review("a", jid, edit)):
+    for r in (result, commit(store, "a", jid, edit)):
         assert r.Status == "NEEDS_REVIEW" and issue in r.Issues and r.InvoicePostTaxTotals is None
         assert not store.read("J#" + jid, "DONE#" + str(r.ResultVersion))
     assert store.result("a", jid, 1) == result

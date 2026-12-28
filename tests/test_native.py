@@ -7,9 +7,10 @@ from pathlib import Path
 import pytest
 from reportlab.pdfgen.canvas import Canvas
 
-from invoice_engine.adapters.local import Conflict, Store
+from invoice_engine.adapters.local import Store
 from invoice_engine.application.worker import work
 from invoice_engine.domain.catalog import Policy
+from invoice_engine.domain.duplicates import Conflict
 
 
 def independent(product="Printer paper"):

@@ -90,3 +90,22 @@ expense and classification responses and emulated storage. Only the clean
 single-row control emitted a completion at 10.50. Extra raw money, competing
 prices and an unidentified second expense retained unknown totals after a
 purchase-order edit. The application suite passed 110 tests.
+
+### Confirmation verification
+
+The peer-move replay held 10.50 in preview and used to publish a completion
+at that same amount. Now the stale request returns 409 with revision 1 and
+no event. A fresh preview followed by deliberate confirmation emits one
+completion at revision 2. Local review checks inside the write transaction.
+Emulated cloud tests also move claims or publish a pending original inside
+the final transaction boundary. The browser keeps the draft and download.
+
+Locked offline checks passed 117 application tests and 32 infrastructure
+tests after packaging. Two independent browser campaigns each verified
+nine journeys, 87 jobs, 12 completion records and 30 downloads against
+stored revisions. The first browser suite run selected the original job
+twice before list refresh. The history test now requires the edited invoice
+at the top before the existing click. All 15 tests passed on a fresh store
+with retries disabled, including recovery. Newman passed 11 assertions.
+The unchanged dev and holdout corpora matched all prior case outcomes.
+These checks used synthetic data, real local OCR and emulated cloud storage.

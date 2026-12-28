@@ -131,7 +131,7 @@ test("Only the latest matching preview can be confirmed", async ({ page, context
 
 test("History restores the draft only for its own invoice and version", async ({ page }) => {
   const other = await upload(page, ["Bundle X 1 10.00"]);
-  await upload(page, ["Bundle X 1 10.00"]);
+  const edited = await upload(page, ["Bundle X 1 10.00"]);
   const category = page.getByLabel("Category L1");
   const reason = page.getByPlaceholder("What did you verify?");
   await category.selectOption("STATIONERY");
@@ -143,6 +143,9 @@ test("History restores the draft only for its own invoice and version", async ({
   await expect(category).toHaveValue("");
   await page.goBack();
   await page.locator(".row").first().waitFor();
+  // The previous window can still be visible while navigation reloads the list.
+  // Require the expected newest invoice before exercising the original click.
+  await expect(page.locator(".row").first()).toContainText(edited);
   await page.locator(".row").first().click();
   await expect(reason).toHaveValue("Pending review");
   await page.goBack();
@@ -159,4 +162,54 @@ test("History restores the draft only for its own invoice and version", async ({
   await page.goForward();
   await expect(page.locator(".heading .COMPLETED")).toBeVisible();
   await expect(reason).toHaveCount(0);
+});
+
+test("A moved peer invalidates confirmation while preserving the draft and download", async ({
+  page,
+  browser,
+}) => {
+  const context = await browser.newContext();
+  try {
+    const primary = await context.newPage();
+    const ref = await upload(primary, ["Bundle Y 1 10.00"]);
+    await upload(page, ["Bundle Z 1 10.00"]);
+    const file = page.getByRole("link", { name: "Result JSON" });
+    const first = await file.getAttribute("href");
+    if (!first) throw new Error("No revision URL");
+    const original = await (await page.request.get(first)).json();
+    const confirm = page.getByRole("button", { name: "Confirm revision" });
+    const preview = page.getByRole("button", { name: "Preview changes" });
+    for (const [screen, id] of [
+      [page, ref],
+      [primary, "moved-" + ref],
+    ] as const) {
+      await screen.getByText("Correct extracted values").click();
+      await screen.getByLabel("InvoiceID", { exact: true }).fill(id);
+      if (screen === page) await page.getByLabel("Category L1").selectOption("STATIONERY");
+      await screen.getByPlaceholder("What did you verify?").fill("Checked the order");
+      await screen.getByText("Preview changes").click();
+      await expect(screen.getByText("Confirm revision")).toBeVisible();
+    }
+    await expect(page.locator(".edit aside")).toContainText("Conflicting revision");
+    await primary.getByText("Confirm revision").click();
+    await expect(primary.locator(".heading")).toContainText("v2");
+    const failed = page.waitForResponse((r) => r.url().endsWith("/reviews?preview=false"));
+    await confirm.click();
+    expect((await failed).status()).toBe(409);
+    await expect(page.locator(".edit [role=alert]")).toContainText("Preview again");
+    await expect(confirm).toHaveCount(0);
+    await expect(page.getByLabel("InvoiceID", { exact: true })).toHaveValue(ref);
+    await expect(page.getByLabel("Category L1")).toHaveValue("STATIONERY");
+    await expect(page.getByPlaceholder("What did you verify?")).toHaveValue("Checked the order");
+    await expect(file).toHaveAttribute("href", first);
+    expect(await (await page.request.get(first)).json()).toEqual(original);
+    await preview.click();
+    await expect(page.locator(".edit aside")).toContainText("All issues resolved");
+    await expect(page.locator(".heading")).toContainText("v1");
+    await confirm.click();
+    await expect(page.locator(".heading .COMPLETED")).toBeVisible();
+    expect(await (await page.request.get(first)).json()).toEqual(original);
+  } finally {
+    await context.close();
+  }
 });

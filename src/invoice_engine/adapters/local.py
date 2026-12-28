@@ -14,13 +14,15 @@ from uuid import UUID, uuid4
 from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result
-from invoice_engine.domain.duplicates import identity, pending_copy, revision
+from invoice_engine.domain.duplicates import (
+    Conflict,
+    identity,
+    pending_copy,
+    reviewed,
+    revision,
+)
 
 ACTIVE = ("EXTRACTING", "CLASSIFYING", "VALIDATING")
-
-
-class Conflict(Exception):
-    """An existing request, result or lease prevents the write."""
 
 
 def now():
@@ -165,7 +167,7 @@ class Store:
     def source(self, owner, jid):
         return (self.files / self.get(owner, jid)["id"]).read_bytes()
 
-    def review(self, owner, jid, edit: Review, preview=False):
+    def review(self, owner, jid, edit: Review, preview=False, *, decision=None):
         with self.tx() as db:
             job = db.execute("SELECT * FROM jobs WHERE owner=? AND id=?", (owner, jid)).fetchone()
             if not job:
@@ -177,7 +179,7 @@ class Store:
             usage = json.loads(job["usage"])
             if not preview:
                 log(db, jid, "VALIDATING", actor=owner, **edit.model_dump())
-            return self.record(db, job, doc, usage, edit, preview)
+            return self.record(db, job, doc, usage, edit, preview, decision=decision)
 
     def retry(self, owner, jid):
         with self.tx() as db:
@@ -273,7 +275,7 @@ class Store:
                 raise Conflict("Validation required")
             return self.record(db, job, doc, usage)
 
-    def record(self, db, job, doc, usage, edit=None, preview=False):
+    def record(self, db, job, doc, usage, edit=None, preview=False, *, decision=None):
         # BEGIN IMMEDIATE serializes identity changes with publication. SQLite
         # insertion order breaks tied wall-clock stamps and survives worker replay.
         jid = job["id"]
@@ -305,8 +307,13 @@ class Store:
         doc, result, target = revision(
             job, doc, policy, usage, exact, prior, edit.acknowledge if edit else []
         )
-        if preview:
-            return result
+        if edit:
+            peer_version = original["version"] if exact else None
+            result = reviewed(
+                job, edit, doc, result, target, peer_version, prior, preview, decision
+            )
+            if preview:
+                return result
         db.execute(
             "UPDATE jobs SET business=?,duplicate=?,usage=? WHERE id=?",
             (business, target, json.dumps(usage), jid),

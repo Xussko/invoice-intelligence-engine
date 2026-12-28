@@ -231,8 +231,13 @@ class InvoiceStack(Stack):
             "Http",
             cors_preflight=gateway.CorsPreflightOptions(
                 allow_origins=[origin],
-                expose_headers=["X-Pages"],
-                allow_headers=["authorization", "content-type", "idempotency-key"],
+                expose_headers=["X-Pages", "Review-Decision"],
+                allow_headers=[
+                    "authorization",
+                    "content-type",
+                    "idempotency-key",
+                    "review-decision",
+                ],
                 allow_methods=[gateway.CorsHttpMethod.GET, gateway.CorsHttpMethod.POST],
             ),
         )

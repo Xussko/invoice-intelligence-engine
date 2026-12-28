@@ -9,7 +9,8 @@ def test_infra(tmp_path):
     stack = InvoiceStack(app, "Offline")
     template = Template.from_stack(stack)
     template.has_resource_properties(
-        "AWS::ApiGatewayV2::Api", {"CorsConfiguration": {"ExposeHeaders": ["X-Pages"]}}
+        "AWS::ApiGatewayV2::Api",
+        {"CorsConfiguration": {"ExposeHeaders": ["X-Pages", "Review-Decision"]}},
     )
     template.resource_count_is("AWS::Lambda::Function", 3)
     template.resource_count_is("AWS::CloudWatch::Alarm", 5)

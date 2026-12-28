@@ -24,9 +24,9 @@ from invoice_engine.adapters.bedrock import (
 )
 from invoice_engine.adapters.cloud import Cloud, pack, unpack
 from invoice_engine.adapters.expense import normalize, pages
-from invoice_engine.adapters.local import Conflict
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Invoice
+from invoice_engine.domain.duplicates import Conflict
 
 from .api import app_for
 
