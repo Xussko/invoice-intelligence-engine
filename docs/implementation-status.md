@@ -17,6 +17,8 @@
 
 Payable-looking rows after a table closes now retain their source and hold the invoice with pending final totals when the columns cannot be assigned. Invoice-wide percentage discounts require review in both percentage-first and discount-first wording. Parser and reconciliation regressions cover delivery prose, explicit line discounts, unrelated edits and rows on a later page.
 
+Rows can place quantity or price before the description. The parser uses the preceding table layout to recognize those rows after a boundary, including after a subtotal. Three variants without fractional amounts now retain the source and hold with unknown totals.
+
 The main result download now follows the revision shown on screen. Both browser winner orders preserved the other reviewer's pending revision until the reviewer opened the latest result. The totals table shows the server's signed calculated-minus-printed delta and distinguishes zero from an unavailable comparison. The production browser suite passed 14 cases, including the two revision orders, mobile discrepancy checks, OCR and the enabled simulated retry drill.
 
 The production browser suite passed 11 cases twice on separate fresh stores with retries disabled. The two new lifecycle cases also passed individually on empty stores. They compare uploaded bytes, source download, job identity, displayed money, downloaded results and audit history. The authentication unit test uses a stub. The empty-list and pagination tests intercept list responses. The retry scenario starts with an injected failure.

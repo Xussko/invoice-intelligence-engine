@@ -149,6 +149,25 @@ def test_payable_evidence_survives_a_closed_table(boundary, candidate, page):
 
 
 @pytest.mark.parametrize(
+    ("heading", "first", "late"),
+    [
+        ("Qty Price Product", "1 10.00 Notebooks", "2 5 Notes pad"),
+        ("Qty Product Price", "1 Notebooks 10.00", "2 Notes pad 5"),
+        ("SKU Qty Product Price", "B4 1 Notebooks 10.00", "C2 2 Notes pad 5"),
+    ],
+)
+def test_closed_table_uses_the_previous_column_order_to_detect_payable_evidence(
+    heading, first, late
+):
+    r = result(read("Subtotal 10.00", late, table=(heading, first)))
+    assert r.Status == "NEEDS_REVIEW"
+    assert r.Issues == ["unallocated_payable_row"]
+    assert r.Printed["subtotal"] == "10.00"
+    assert r.InvoicePreTaxTotals is r.InvoiceTaxTotals is r.InvoicePostTaxTotals is None
+    assert any(ev.Text == late for ev in r.Fields.values())
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "Note: 20% discount applies to this invoice",

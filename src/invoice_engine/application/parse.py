@@ -108,6 +108,14 @@ def header(text: str) -> list[str]:
     return cols if "Description" in cols and "Quantity" in cols and "UnitPrice" in cols else []
 
 
+def table_values(columns: list[str], tokens: list[str]) -> dict[str, str]:
+    """Assign tokens to an ordered layout, with a description that may span cells."""
+    start = columns.index("Description")
+    end = len(tokens) - len(columns) + start + 1
+    values = [*tokens[:start], " ".join(tokens[start:end]), *tokens[end:]]
+    return dict(zip(columns, values, strict=True))
+
+
 def parse_row(cols: list[str], row: Evidence, n: int, wrapped: list[Evidence]) -> Item:
     tokens = row.Text.split()
     simple = cols == ["Description", "Quantity", "UnitPrice"]
@@ -128,10 +136,7 @@ def parse_row(cols: list[str], row: Evidence, n: int, wrapped: list[Evidence]) -
             Discount=None if "Discount" in cols else "0.00",
             Evidence=[*wrapped, row],
         )
-    start = cols.index("Description")
-    end = len(tokens) - len(cols) + start + 1
-    values = tokens[:start] + [" ".join(tokens[start:end])] + tokens[end:]
-    fields = dict(zip(cols, values, strict=True))
+    fields = table_values(cols, tokens)
     desc = " ".join([w.Text for w in wrapped] + [fields["Description"]])
     extra = {k: v for k, v in fields.items() if k not in COLUMNS}
     return Item(
@@ -164,17 +169,26 @@ def is_prose(text: str, columns: list[str]) -> bool:
     return number(tokens[-1]) is None
 
 
-def resembles_payable_row(text: str) -> bool:
-    """Recognize a description with adjacent numeric cells even without live columns."""
+def resembles_payable_row(text: str, last_columns: list[str]) -> bool:
+    """Use the prior layout as evidence of a charge without allocating a closed table."""
     if re.match(r"^(?:notes?|terms)\s*:|^terms\s+net\s+\d+\b", text, re.IGNORECASE):
         return False
     cells = text.split()
     if cells and cells[-1].upper() in {"USD", "EUR"}:
         cells.pop()
-    return (
+    if (
         len(cells) >= 3
         and bool(re.search(r"[^\W\d_]", " ".join(cells[:-2])))
         and all(number(cell) is not None for cell in cells[-2:])
+    ):
+        return True
+    if len(cells) < len(last_columns):
+        return False
+    fields = table_values(last_columns, cells)
+    return (
+        bool(re.search(r"[^\W\d_]", fields["Description"]))
+        and number(fields["Quantity"]) is not None
+        and number(fields["UnitPrice"]) is not None
     )
 
 
@@ -188,7 +202,7 @@ def parse(rows: list[Evidence]) -> Invoice:
     notes = []
     printed: dict = {}
     cols: list[str] = []
-    saw_table = False
+    last_columns: list[str] = []
     wrapped: list[Evidence] = []
     currencies = set()
 
@@ -213,8 +227,7 @@ def parse(rows: list[Evidence]) -> Invoice:
         if currencies and "Currency" not in fields:
             field("Currency", min(currencies), row)
         if match := header(s):
-            cols = match
-            saw_table = True
+            cols = last_columns = match
             if len(cols) != len(set(cols)):
                 issues.append("ambiguous_columns")
             continue
@@ -235,7 +248,7 @@ def parse(rows: list[Evidence]) -> Invoice:
             printed_value(fields, printed, issues, key, number(m[2], True), row)
             cols = []
             continue
-        detached_row = saw_table and not cols and resembles_payable_row(s)
+        detached_row = bool(last_columns) and not cols and resembles_payable_row(s, last_columns)
         if is_prose(s, cols) and not detached_row:
             notes.append(Note(Source="extracted", Text=s))
             cols = []
