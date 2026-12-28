@@ -24,12 +24,12 @@ Use a fresh INVOICE_HOME for this demonstration. All steps use synthetic documen
 | [Policy](../src/invoice_engine/domain/catalog.py) and [calculator](../src/invoice_engine/domain/money.py) | Look up rates and round each line | Rate 0.18 gives tax 14.40, gross 94.40. The three-line basket sums to 126.95. |
 | [Result schema](../contracts/result.v1.json) and [review](../src/invoice_engine/application/review.py) | Preserve facts and immutable revisions | Inspect InvoiceLineItems[1].Evidence, TaxAmount and Deltas. A correction at an outdated version fails with 409. |
 | [Browser](../web/app/review.tsx) and [typed contract](../web/api.d.ts) | Display the source beside server-calculated fields | Inspect the normalized box and server preview. The browser does no payable arithmetic. |
-| [Completion consumer](../src/invoice_engine/application/consumer.py) | Project a version into a local downstream table | A repeated event ID or business version cannot produce a second receipt. |
+| [Completion consumer](../src/invoice_engine/application/consumer.py) | Replay a stored completion into a sample SQLite table | A repeated event ID or business version cannot produce a second receipt. |
 | [Cloud handlers](../src/invoice_engine/entrypoints/cloud.py) and [stack](../infra/stack.py) | Replace local scheduling and evidence providers | Use the [stack walkthrough](aws.md) for the queue, policies, identity and retry triggers. |
 
 ## Why these boundaries exist
 
-SQLite makes a laptop demonstration durable without a local service dependency. A dedicated polling process recovers work after the HTTP process exits. Separate source files avoid copying binary documents into each revision. The cloud path adds queue delivery and conditional writes because a single SQLite file cannot coordinate independent Lambda containers.
+SQLite makes a laptop demonstration durable without a local service dependency. A dedicated polling process recovers work after the HTTP process exits. Separate source files avoid copying binary documents into each revision. The cloud path adds a processing queue and conditional writes because a single SQLite file cannot coordinate independent Lambda containers.
 
 Using direct tool calls makes the allowed actions and cost limits observable. Matching catalog examples is deliberately conservative. Unseen synonyms may require review even when a model proposes the right class. A changed policy needs a new run because old output must remain explainable. See [limitations](documents.md) and [evaluation](evaluation.md).
 

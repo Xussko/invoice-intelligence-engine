@@ -79,4 +79,8 @@ Start the [API and worker](docs/api.md). Use Node 24 and pnpm 11.25.0. From web 
 
 Generate samples as above. Upload ambiguous.pdf, select Bundle X to see its location, and use the synthetic order detail that it contains a USB keyboard. Choose Electronics, add the reason, preview 749.59 and confirm. Check revision 1 in Activity. [Watch the browser run](docs/review.webm).
 
+Completed means the result and its completion record were committed.
+The sample consumer demonstrates deduplicated replay into SQLite.
+External completion delivery and recipient acknowledgement are outside this demo.
+
 With the three services running and samples generated, run `pnpm exec playwright install chromium --only-shell` then `pnpm test` in web. The tests create synthetic jobs. Run against a separate development database.

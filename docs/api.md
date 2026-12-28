@@ -23,7 +23,7 @@ Import contracts/collection.json and local.postman_environment.json. Select loca
 | Active | RETRY_PENDING or FAILED |
 | FAILED | QUEUED on eligible manual retry |
 
-SQLite jobs double as durable work items. Stop the worker and submit a file to verify queuing. Restart to recover. Expired 180 second claims are fenced by attempt, token, stage and version. Three crashes exhaust the automatic budget. Fix provider access before retry. Invalid documents need replacement. A retry preserves source identity. Completed versions have one completion record in the same transaction. Deduplicate delivery by event_id.
+SQLite jobs double as durable work items. Stop the worker and submit a file to verify queuing. Restart to recover. Expired 180 second claims are fenced by attempt, token, stage and version. Three crashes exhaust the automatic budget. Fix provider access before retry. Invalid documents need replacement. A retry preserves source identity. The transaction that commits a completed revision also stores its unique completion record. External delivery is outside this demo. The sample replay uses event_id to deduplicate its local projection.
 
 Resolve the original invoice before acknowledging a duplicate against it. A pending original can still change its reference. Acknowledging identical content triggers a fresh comparison of the corrected vendor, reference, currency and amounts. If that comparison points to another invoice or reveals a financial conflict, inspect the new link and issue before making a separate decision. A reviewer may authorize a distinct order, which creates its own completion. Inspect the returned status after each revision.
 
