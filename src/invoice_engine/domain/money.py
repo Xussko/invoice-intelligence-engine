@@ -74,7 +74,7 @@ def reconcile(
         lines = [calculate(i, policy, issues) for i in invoice.Items]
 
         def total(values: list[str | None]) -> str | None:
-            if not supported or not values or None in values:
+            if not supported or "unallocated_payable_row" in issues or not values or None in values:
                 return None
             return str(sum((Decimal(v) for v in values if v is not None), Decimal("0.00")))
 

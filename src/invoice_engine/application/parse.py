@@ -18,6 +18,8 @@ COLUMNS = {
 ALIASES = {word: key for key, v in COLUMNS.items() for word in v.split("|")}
 REF = r"\b(?:invoice\s*(?:number|no\.?|id|#|ref)|reference|inv\s*#)\s*[:#-]?\s*([a-z0-9][\w./-]*)"
 DATE = r"\bdate\s*:?\s*(\d{4}-\d\d-\d\d|\d{1,2}[-./]\d{1,2}[-./]\d{4}|\d{1,2}\s+[a-z]{3}\s+\d{4})"
+PERCENT = r"\d+(?:[.,]\d+)?\s*(?:%|per\s*cent\b)"
+UNALLOCATED_PAYABLE_ROW = "unallocated_payable_row"
 # Financial terms are sticky source issues. Review edits must not erase them.
 TERMS = {
     "unsupported_credit": r"\bcredit[\s-]+(?:note|memo(?:randum)?)\b",
@@ -28,6 +30,8 @@ TERMS = {
     "unsupported_invoice_discount": (
         r"\b(?:invoice[\s-]+(?:level[\s-]+)?discount|discount\s*(?:of\s*)?"
         r"[:=-]?\s*(?:(?:usd|eur)\s*)?[$€]?\s*\d)"
+        rf"|\bdiscount\s*(?:(?:at|of|is)\s+)?[:=(–-]?\s*{PERCENT}"
+        rf"|\b{PERCENT}\s*[-–]?\s*(?:[a-z-]+\s+)?discount\b"
     ),
     "unsupported_charge": (
         r"\b(?:surcharge|(?:shipping|freight|delivery|handling)\s+(?:fee|charge|cost))\b"
@@ -160,6 +164,20 @@ def is_prose(text: str, columns: list[str]) -> bool:
     return number(tokens[-1]) is None
 
 
+def resembles_payable_row(text: str) -> bool:
+    """Recognize a description with adjacent numeric cells even without live columns."""
+    if re.match(r"^(?:notes?|terms)\s*:|^terms\s+net\s+\d+\b", text, re.IGNORECASE):
+        return False
+    cells = text.split()
+    if cells and cells[-1].upper() in {"USD", "EUR"}:
+        cells.pop()
+    return (
+        len(cells) >= 3
+        and bool(re.search(r"[^\W\d_]", " ".join(cells[:-2])))
+        and all(number(cell) is not None for cell in cells[-2:])
+    )
+
+
 def parse(rows: list[Evidence]) -> Invoice:
     fields: dict[str, Evidence] = {}
     values: dict[str, str | None] = dict.fromkeys(
@@ -170,6 +188,7 @@ def parse(rows: list[Evidence]) -> Invoice:
     notes = []
     printed: dict = {}
     cols: list[str] = []
+    saw_table = False
     wrapped: list[Evidence] = []
     currencies = set()
 
@@ -195,6 +214,7 @@ def parse(rows: list[Evidence]) -> Invoice:
             field("Currency", min(currencies), row)
         if match := header(s):
             cols = match
+            saw_table = True
             if len(cols) != len(set(cols)):
                 issues.append("ambiguous_columns")
             continue
@@ -215,7 +235,8 @@ def parse(rows: list[Evidence]) -> Invoice:
             printed_value(fields, printed, issues, key, number(m[2], True), row)
             cols = []
             continue
-        if is_prose(s, cols):
+        detached_row = saw_table and not cols and resembles_payable_row(s)
+        if is_prose(s, cols) and not detached_row:
             notes.append(Note(Source="extracted", Text=s))
             cols = []
             continue
@@ -249,6 +270,10 @@ def parse(rows: list[Evidence]) -> Invoice:
                 issues.append(item.LineID + ".check_columns")
             items.append(item)
             wrapped = []
+        elif detached_row:
+            # A closed table cannot establish which cells are price, quantity or discount.
+            issues.append(UNALLOCATED_PAYABLE_ROW)
+            fields["risk." + row.ID] = row
         elif re.search(r"\d+[.,]\d\d\b", s):
             issues.append("unallocated_amount")
             fields["risk." + row.ID] = row

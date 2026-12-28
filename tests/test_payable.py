@@ -110,6 +110,82 @@ def test_numbered_prose_after_table(text):
 
 
 @pytest.mark.parametrize(
+    ("boundary", "candidate", "page"),
+    [
+        (["Terms: Net 30"], "Notes pad 2 5.00", 1),
+        (["Subtotal 10.00"], "Note cards 2 5.00", 1),
+        (["Terms: Due by 2026-10-18", "Deliver to the west dock"], "Folders\t3   7", 2),
+        (["Subtotal 10.00", "Page 2"], "Sleeves 1,5 2,50", 2),
+    ],
+)
+def test_payable_evidence_survives_a_closed_table(boundary, candidate, page):
+    original = read(*boundary)
+    # Reparse with the raw candidate on its original page, without a new header.
+    rows = [
+        "Supplier: Paper Works",
+        "Invoice Ref: R-1",
+        "Date: 2026-08-19",
+        "Currency: USD",
+        "Product Qty Price",
+        "Notebooks 1 10.00",
+        *boundary,
+    ]
+    evidence = [Evidence(ID=str(i), Page=1, Text=text) for i, text in enumerate(rows)]
+    evidence.append(Evidence(ID="candidate", Page=page, Text=candidate))
+    facts = offline(parse(evidence), Policy.read())
+    edit = Review(
+        expected_version=1,
+        reason="Checked order number",
+        changes=[Change(field="PurchaseOrder", value="X9")],
+    )
+    for doc in (facts, correct(facts, edit, Policy.read())):
+        r = result(doc)
+        assert "unallocated_payable_row" in r.Issues
+        assert r.Status == "NEEDS_REVIEW"
+        assert r.InvoicePreTaxTotals is r.InvoiceTaxTotals is r.InvoicePostTaxTotals is None
+        assert evidence[-1] in r.Fields.values()
+        assert r.Printed == original.Printed
+        assert all(note.Text != candidate for note in r.SpecialNotes)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Note: 20% discount applies to this invoice",
+        "Notes: 12,5 % INVOICE DISCOUNT",
+        "Terms: Discount (7.5 %) on the balance",
+        "Discount at 4 percent on the invoice",
+        "A 5 % year-end discount applies to the order",
+    ],
+)
+def test_document_percentage_discount_survives_an_unrelated_edit(text):
+    facts = read("Subtotal 10.00", text)
+    edit = Review(
+        expected_version=1,
+        reason="Checked order number",
+        changes=[Change(field="PurchaseOrder", value="X9")],
+    )
+    for doc in (facts, correct(facts, edit, Policy.read())):
+        r = result(doc)
+        assert r.Status == "NEEDS_REVIEW"
+        assert "unsupported_invoice_discount" in r.Issues
+        assert any(ev.Text == text for ev in r.Fields.values())
+
+
+def test_numbered_delivery_prose_and_explicit_line_discounts_complete():
+    r = result(
+        read(
+            "Terms: Deliver 2026-10-18. Net 30",
+            "Note: Deliver to building 2 room 15",
+            "Notes: See discount schedule in the product catalog",
+            table=("Product Qty Price Discount", "Notebooks 2 5.00 1.00"),
+        )
+    )
+    assert r.Status == "COMPLETED" and r.InvoicePostTaxTotals == "9.45"
+    assert len(r.SpecialNotes) == 3
+
+
+@pytest.mark.parametrize(
     ("first", "second", "key"),
     [("Total 10.50", "Amount due 10.49", "total"), ("Tax 0.50", "VAT 1.50", "tax")],
 )

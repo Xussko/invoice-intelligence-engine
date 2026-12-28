@@ -15,6 +15,8 @@
 
 ## Follow-up verification
 
+Payable-looking rows after a table closes now retain their source and hold the invoice with pending final totals when the columns cannot be assigned. Invoice-wide percentage discounts require review in both percentage-first and discount-first wording. Parser and reconciliation regressions cover delivery prose, explicit line discounts, unrelated edits and rows on a later page.
+
 The production browser suite passed 11 cases twice on separate fresh stores with retries disabled. The two new lifecycle cases also passed individually on empty stores. They compare uploaded bytes, source download, job identity, displayed money, downloaded results and audit history. The authentication unit test uses a stub. The empty-list and pagination tests intercept list responses. The retry scenario starts with an injected failure.
 
 For a focused run, follow the README local setup and start the API, worker and static site with a fresh shared INVOICE_HOME. In web run `pnpm test spec/lifecycle.spec.ts --retries=0`, or select one case with `-g "Native basket"` or `-g "Reasoned correction"`. The fixture generator uses the project virtual environment unless INVOICE_TEST_PYTHON points to another interpreter with the locked dependencies.
