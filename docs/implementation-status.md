@@ -77,3 +77,16 @@ conflicting or timed-out region evidence requires a corrected source.
 Synthetic native, mixed and scanned two-row worker controls each yielded
 20.00 net, 1.00 tax, 21.00 gross and one completion. The offline suite
 passed 110 tests including a real OCR overlay and a failed recognition.
+
+### Expense evidence verification
+
+Keep observations per cell and compare numeric values as Decimals. Resolve raw
+payable lines once per physical match within the source document. An expense
+index joins provider fragments. Across separate indices we require the same
+supplier and reference on disjoint item pages with consistent headers.
+An unresolved group or contradictory payable evidence requires a replacement
+source. The offline package and 21 infrastructure checks passed with simulated
+expense and classification responses and emulated storage. Only the clean
+single-row control emitted a completion at 10.50. Extra raw money, competing
+prices and an unidentified second expense retained unknown totals after a
+purchase-order edit. The application suite passed 110 tests.

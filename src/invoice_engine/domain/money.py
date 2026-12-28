@@ -76,7 +76,12 @@ def reconcile(
         def total(values: list[str | None]) -> str | None:
             if (
                 not supported
-                or {"unallocated_payable_row", "unresolved_image_region"}.intersection(issues)
+                or {
+                    "unallocated_payable_row",
+                    "unresolved_image_region",
+                    "unresolved_expense_evidence",
+                    "ambiguous_expense_group",
+                }.intersection(issues)
                 or not values
                 or None in values
             ):
