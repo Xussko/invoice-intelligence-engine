@@ -20,7 +20,7 @@ from invoice_engine.adapters.document import MAX_FILE
 from invoice_engine.adapters.local import Store
 from invoice_engine.application.review import Review
 from invoice_engine.domain.catalog import DEFAULT, Policy
-from invoice_engine.domain.contracts import Result
+from invoice_engine.domain.contracts import Result, ResultSummary
 from invoice_engine.domain.duplicates import Conflict, Proposal
 
 ROOT = "/v1/invoices"
@@ -43,7 +43,7 @@ class Accepted(BaseModel):
     polling_url: str
 
 
-class Job(BaseModel):
+class JobMetadata(BaseModel):
     job_id: str
     status: Status
     mode: str
@@ -54,16 +54,23 @@ class Job(BaseModel):
     name: str
     duplicate: str | None
     error: str | None
-    result: Result | None
     retry_after: int | None
-    categories: list[dict]
     can_retry: bool
     can_review: bool
     digest: str
 
 
+class Job(JobMetadata):
+    result: Result | None
+    categories: list[dict]
+
+
+class JobSummary(JobMetadata):
+    result: ResultSummary | None
+
+
 class History(BaseModel):
-    items: list[Job]
+    items: list[JobSummary]
     cursor: str | None
 
 
@@ -213,18 +220,9 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
             [{"field": ".".join(map(str, e["loc"])), "error": e["type"]} for e in exc.errors()],
         )
 
-    def present(request, row, detail=True):
-        record = (
-            store.result(request.state.owner, row["id"], row["version"]) if row["version"] else None
-        )
-        return Job(
+    def metadata(request, row):
+        return JobMetadata(
             job_id=row["id"],
-            result=record,
-            categories=[
-                asdict(c) for c in Policy.parse(row["policy"], row["catalog"]).categories.values()
-            ]
-            if detail
-            else [],
             can_retry=row["status"] == "FAILED"
             and row["error"] != "invalid_document"
             and "operator" in request.state.groups,
@@ -283,11 +281,25 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
         cursor: str | None = Query(None, max_length=1024),
     ) -> History:
         rows, next_key = store.history(request.state.owner, status, limit, decode(cursor))
-        return History(items=[present(request, r, False) for r in rows], cursor=encode(next_key))
+        return History(
+            items=[
+                JobSummary(**metadata(request, row).model_dump(), result=row.get("summary"))
+                for row in rows
+            ],
+            cursor=encode(next_key),
+        )
 
     @app.get(JOB)
     def get(request: Request, job_id: str) -> Job:
-        return present(request, store.get(request.state.owner, job_id))
+        owner = request.state.owner
+        row = store.get(owner, job_id)
+        return Job(
+            **metadata(request, row).model_dump(),
+            result=store.result(owner, job_id, row["version"]) if row["version"] else None,
+            categories=[
+                asdict(c) for c in Policy.parse(row["policy"], row["catalog"]).categories.values()
+            ],
+        )
 
     @app.get(JOB + "/result")
     def download(

@@ -3,7 +3,7 @@ CREATE TABLE IF NOT EXISTS jobs(
  policy BLOB NOT NULL, catalog TEXT NOT NULL, mode TEXT NOT NULL,
  created TEXT NOT NULL, updated TEXT NOT NULL, status TEXT NOT NULL, version INTEGER DEFAULT 0,
  attempt INTEGER DEFAULT 0, lease TEXT, expiry REAL DEFAULT 0, error TEXT,
- request_key TEXT, duplicate TEXT, business TEXT, facts TEXT, usage TEXT,
+ request_key TEXT, duplicate TEXT, business TEXT, facts TEXT, usage TEXT, summary TEXT,
  UNIQUE(owner,request_key)
 );
 CREATE INDEX IF NOT EXISTS recent ON jobs(owner,created DESC,id DESC);
@@ -22,4 +22,4 @@ CREATE TABLE IF NOT EXISTS completions(
  job TEXT REFERENCES jobs(id),version INTEGER,event_id TEXT UNIQUE, body TEXT,
  PRIMARY KEY(job,version)
 );
-PRAGMA user_version=1;
+PRAGMA user_version=2;

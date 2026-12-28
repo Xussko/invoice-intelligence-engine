@@ -13,7 +13,7 @@ from uuid import UUID, uuid4
 
 from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
-from invoice_engine.domain.contracts import Completion, Invoice, Result
+from invoice_engine.domain.contracts import Completion, Invoice, Result, ResultSummary
 from invoice_engine.domain.duplicates import (
     Conflict,
     identity,
@@ -44,8 +44,12 @@ class Store:
         self.files = root / "sources"
         self.files.mkdir(parents=True, exist_ok=True, mode=0o700)
         with self.tx() as db:
-            if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if version == 0:
                 db.executescript(Path(__file__).with_name("001.sql").read_text())
+            elif version == 1:
+                db.execute("ALTER TABLE jobs ADD COLUMN summary TEXT")
+                db.execute("PRAGMA user_version=2")
 
     @contextmanager
     def tx(self, write=True):
@@ -140,14 +144,39 @@ class Store:
             params.extend(cursor)
         with self.tx(False) as db:
             rows = db.execute(
-                "SELECT * FROM jobs WHERE "
+                """SELECT id, status, mode, created, updated, attempt, version, name,
+                          duplicate, error, digest, summary FROM jobs WHERE """
                 + " AND ".join(clauses)
                 + " ORDER BY created DESC,id DESC LIMIT ?",
                 (*params, limit + 1),
             ).fetchall()
-        return rows[:limit], [rows[limit - 1]["created"], rows[limit - 1]["id"]] if len(
-            rows
-        ) > limit else None
+            items = []
+            for record in rows[:limit]:
+                row = dict(record)
+                if row["summary"]:
+                    row["summary"] = json.loads(row["summary"])
+                elif row["version"]:
+                    # SQLite projects old revisions without returning evidence to Python.
+                    legacy = db.execute(
+                        """SELECT substr(json_extract(result,'$.Vendor'),1,2048),
+                                  substr(json_extract(result,'$.InvoiceID'),1,2048),
+                                  substr(json_extract(result,'$.Currency'),1,16),
+                                  CASE WHEN length(json_extract(result,'$.InvoicePostTaxTotals')) <= 64
+                                       THEN json_extract(result,'$.InvoicePostTaxTotals') END,
+                                  substr(json_extract(result,'$.Issues[0]'),1,256)
+                           FROM revisions WHERE job=? AND version=?""",
+                        (row["id"], row["version"]),
+                    ).fetchone()
+                    vendor, reference, currency, gross, issue = legacy
+                    row["summary"] = ResultSummary(
+                        Vendor=vendor,
+                        InvoiceID=reference,
+                        Currency=currency,
+                        InvoicePostTaxTotals=gross,
+                        Issues=[issue] if issue is not None else [],
+                    ).model_dump()
+                items.append(row)
+        return items, [items[-1]["created"], items[-1]["id"]] if len(rows) > limit else None
 
     def timeline(self, owner, jid, cursor, limit):
         self.get(owner, jid)
@@ -323,8 +352,16 @@ class Store:
             (jid, version, result.model_dump_json(), doc.model_dump_json()),
         )
         db.execute(
-            "UPDATE jobs SET version=?,status=?,facts=?,updated=?,lease=NULL,expiry=0,error=NULL WHERE id=?",
-            (version, result.Status, doc.model_dump_json(), now(), jid),
+            """UPDATE jobs SET version=?,status=?,facts=?,updated=?,summary=?,
+               lease=NULL,expiry=0,error=NULL WHERE id=?""",
+            (
+                version,
+                result.Status,
+                doc.model_dump_json(),
+                now(),
+                ResultSummary.from_result(result).model_dump_json(),
+                jid,
+            ),
         )
         log(db, jid, result.Status, version=version, issues=result.Issues, duplicate=target)
         if result.Status == "COMPLETED":

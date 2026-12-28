@@ -1,11 +1,16 @@
+import asyncio
+import json
 from pathlib import Path
 
 import pytest
+from botocore.exceptions import ClientError
 
+from invoice_engine.adapters.cloud import pack, unpack
 from invoice_engine.application.review import Review
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Evidence, Invoice, Item
 from invoice_engine.domain.duplicates import Conflict
+from invoice_engine.entrypoints import cloud
 
 
 def commit(store, owner, jid, edit):
@@ -83,6 +88,212 @@ def invoice(ref="INV", category="ELECTRONICS", date="2026-08-19"):
 def publish(store, key, doc, owner="a"):
     jid = store.submit(owner, key, key.encode(), Policy.read(), key)
     return store.publish(store.read("J#" + jid), doc, [0, 0])
+
+
+def test_cloud_rekey_transaction_is_atomic(store, monkeypatch):
+    old = publish(store, "held", invoice("OLD", category=None))
+    jid = str(old.JobID)
+    meta = store.read("J#" + jid)
+    old_key = meta["business"]
+    edit = reference("NEW")
+    preview = store.review("a", jid, edit, True)
+    assert preview.InvoiceID == "NEW"
+    peer = publish(store, "peer", invoice("PEER"))
+    peer_edit = reference("PEER")
+    peer_preview = store.review("a", jid, peer_edit, True)
+    transact = store.db.transact_write_items
+    transactions = []
+
+    def denied(**kwargs):
+        transactions.append(kwargs["TransactItems"])
+        raise ClientError({"Error": {"Code": "AccessDeniedException"}}, "TransactWriteItems")
+
+    def assert_unpublished(new_key):
+        assert store.read(old_key)["id"] == jid
+        assert not store.read(new_key)
+        assert store.read(meta["pk"]) == meta
+        assert not store.read(meta["pk"], "V#2")
+        assert not store.read(meta["pk"], "DONE#2")
+        assert not store.read(meta["pk"], f"EV#{int(meta['generation']) + 1:09}")
+        assert store.result("a", jid, 1) == old
+
+    monkeypatch.setattr(store.db, "transact_write_items", denied)
+    with pytest.raises(ClientError, match="AccessDeniedException"):
+        store.review("a", jid, peer_edit, decision=peer_preview.decision)
+    assert {op for step in transactions[-1] for op in step} == {"Delete", "Put", "ConditionCheck"}
+    assert store.read(store.get("a", str(peer.JobID))["business"])["id"] == str(peer.JobID)
+    with pytest.raises(ClientError, match="AccessDeniedException"):
+        store.review("a", jid, edit, decision=preview.decision)
+    steps = transactions[-1]
+    delete = next(step["Delete"] for step in steps if "Delete" in step)
+    assert unpack(delete["Key"]) == {"pk": old_key, "sk": "META"}
+    assert delete["ConditionExpression"] == "#id = :id"
+    assert unpack(delete["ExpressionAttributeValues"]) == {":id": jid}
+    (new_key,) = [
+        item["pk"]
+        for step in steps
+        if "Put" in step and (item := unpack(step["Put"]["Item"]))["pk"].startswith("B#")
+    ]
+    assert_unpublished(new_key)
+
+    def stale_claim(**kwargs):
+        # Fail the old-claim ownership predicate inside the real Moto transaction.
+        store.db.put_item(
+            TableName=store.table, Item=pack({"pk": old_key, "sk": "META", "id": "peer"})
+        )
+        try:
+            return transact(**kwargs)
+        finally:
+            store.db.put_item(
+                TableName=store.table, Item=pack({"pk": old_key, "sk": "META", "id": jid})
+            )
+
+    monkeypatch.setattr(store.db, "transact_write_items", stale_claim)
+    with pytest.raises(Conflict):
+        store.review("a", jid, edit, decision=preview.decision)
+    assert_unpublished(new_key)
+
+    monkeypatch.setattr(store.db, "transact_write_items", transact)
+    assert commit(store, "a", jid, edit).InvoiceID == "NEW"
+    assert not store.read(old_key)
+    assert store.read(new_key)["id"] == jid
+    assert store.read(meta["pk"])["summary"]["InvoiceID"] == "NEW"
+    assert store.result("a", jid, 1) == old
+    assert store.result("a", jid, 2).InvoiceID == "NEW"
+    with pytest.raises(Conflict):
+        store.review("a", jid, edit, decision=preview.decision)
+
+
+def test_cloud_status_history_skips_stale_and_foreign_hits(store, monkeypatch):
+    valid = publish(store, "valid", invoice("VALID", category=None))
+    stale = publish(store, "stale", invoice("STALE", category=None))
+    stale_id = str(stale.JobID)
+    stale_meta = store.get("a", stale_id)
+    foreign = publish(store, "foreign", invoice("FOREIGN", category=None), owner="b")
+    with pytest.raises(KeyError):
+        store.get("a", str(foreign.JobID))
+    edit = Review.model_validate(
+        {
+            "expected_version": 1,
+            "reason": "Checked SKU",
+            "changes": [{"line_id": "L1", "field": "TaxCategory", "value": "STATIONERY"}],
+        }
+    )
+    assert commit(store, "a", stale_id, edit).Status == "COMPLETED"
+    query = store.db.query
+    last_key = pack({k: stale_meta[k] for k in ("pk", "sk", "sort", "scope_status")})
+
+    def lagged_query(**kwargs):
+        if ":before" not in kwargs["ExpressionAttributeValues"]:
+            return {
+                "Items": [pack({"id": str(foreign.JobID)}), pack({"id": stale_id})],
+                "LastEvaluatedKey": last_key,
+            }
+        assert unpack(kwargs["ExpressionAttributeValues"])[":before"] == stale_meta["sort"]
+        return query(**kwargs)
+
+    with monkeypatch.context() as lag:
+        lag.setattr(store.db, "query", lagged_query)
+        rows, cursor = store.history("a", "NEEDS_REVIEW", 2, None)
+        assert rows == []
+        assert cursor == stale_meta["sort"].split("#", 1)
+        rows, cursor = store.history("a", "NEEDS_REVIEW", 2, cursor)
+        assert [(row["id"], row["status"]) for row in rows] == [(str(valid.JobID), "NEEDS_REVIEW")]
+        assert cursor is None
+    rows, _ = store.history("a", "COMPLETED", 2, None)
+    assert [row["id"] for row in rows] == [stale_id]
+
+
+@pytest.mark.allow_hosts(["127.0.0.1", "::1"])
+def test_gateway_history_envelope_and_cursors(store, monkeypatch):
+    def accept(ref, size):
+        doc = invoice(ref, category="STATIONERY").model_copy(
+            update={
+                "Vendor": "Review Office",
+                "InvoiceDate": "2026-09-18",
+                "Items": [
+                    Item(
+                        LineID="L1",
+                        Description="Notebooks",
+                        Quantity="1",
+                        UnitPrice="10.00",
+                        TaxCategory="STATIONERY",
+                        Evidence=[Evidence(ID="A", Page=1, Text="E" * size)],
+                    )
+                ],
+            }
+        )
+        return str(publish(store, ref + ".pdf", doc, owner="owner").JobID)
+
+    def fetch(path="/v1/invoices", query="limit=50"):
+        envelope = cloud.http(
+            {
+                "version": "2.0",
+                "rawPath": path,
+                "rawQueryString": query,
+                "headers": {},
+                "requestContext": {
+                    "http": {"method": "GET", "path": path, "sourceIp": "127.0.0.1"},
+                    "authorizer": {"jwt": {"claims": {"sub": "owner", "token_use": "access"}}},
+                },
+            },
+            None,
+        )
+        assert envelope["statusCode"] == 200
+        return json.loads(envelope["body"]), len(json.dumps(envelope).encode())
+
+    monkeypatch.setenv("ORIGIN", "https://example.invalid")
+    monkeypatch.setattr(cloud, "backend", lambda: store)
+    ids = [accept(f"LOAD-{i}", 410000) for i in range(16)]
+    control = accept("CONTROL", 20)
+    ids.append(control)
+    result = store.result
+    loads = []
+
+    def track_result(owner, jid, version=None):
+        loads.append((owner, jid, version))
+        return result(owner, jid, version)
+
+    monkeypatch.setattr(store, "result", track_result)
+    with asyncio.Runner() as runner:
+        runner.get_loop()
+        first, size17 = fetch()
+        assert {row["job_id"] for row in first["items"]} == set(ids)
+        assert first["cursor"] is None
+        assert first["items"][0]["result"] == {
+            "Vendor": "Review Office",
+            "InvoiceID": "CONTROL",
+            "Currency": "USD",
+            "InvoicePostTaxTotals": "10.50",
+            "Issues": [],
+        }
+        ids.extend(accept(f"LOAD-{i}", 410000) for i in range(17, 50))
+        full, size50 = fetch()
+        print(f"Serialized Lambda envelopes: 17={size17} bytes, 50={size50} bytes")
+        assert size17 < 20000 and size50 < 50000
+        assert [row["job_id"] for row in full["items"]] == ids[::-1]
+        assert loads == []
+
+        # A legacy META is projected from its pinned result. No revision is rewritten.
+        store.db.update_item(
+            TableName=store.table,
+            Key=pack({"pk": "J#" + control, "sk": "META"}),
+            UpdateExpression="REMOVE summary",
+        )
+        extra = accept("OVERFLOW", 20)
+        page, _ = fetch()
+        assert len(page["items"]) == 50 and page["cursor"]
+        tail, _ = fetch(query="limit=50&cursor=" + page["cursor"])
+        assert [row["job_id"] for row in page["items"] + tail["items"]] == [extra, *ids[::-1]]
+        assert tail["cursor"] is None
+        assert loads == [("owner", control, 1)]
+        assert (
+            next(row["result"] for row in page["items"] if row["job_id"] == control)
+            == (first["items"][0]["result"])
+        )
+        download, _ = fetch(f"/v1/invoices/{ids[0]}/result", "version=1")
+        assert download == result("owner", ids[0], 1).model_dump(mode="json")
+        assert len(download["InvoiceLineItems"][0]["Evidence"][0]["Text"]) == 410000
 
 
 def test_cloud_rekeys_review_and_fences_stale_writes(store):

@@ -129,3 +129,18 @@ unidentified same-index page and missing currency observations before the
 fix. All 36 packaged offline infrastructure tests passed, including the
 archived synthetic response controls. The application suite passed 118
 tests. Both final local campaigns passed J01 through J09.
+
+### Inbox and business-claim verification
+
+Offline synthesis verified the gateway's table-scoped transactional
+DeleteItem grant. Moto exercised fresh-preview rekeying, denied writes and
+old-claim ownership conflicts. Failed writes left the claim, current
+revision, activity and completion records intact.
+
+The emulated Lambda response fell from 6,588,178 to 9,890 bytes for 17
+synthetic records and from 20,172,299 to 28,536 bytes for 50. Newly
+published rows used their stored summaries without loading evidence.
+Legacy records remained readable and version-pinned downloads retained
+their evidence. A stale-only status page advanced past stale and foreign
+hits to the next eligible row. The private browser replay passed J01,
+J03, J06 and J07. J07 matched 63 distinct inbox IDs against API pages.

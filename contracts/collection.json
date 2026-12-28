@@ -91,7 +91,8 @@
           "script": {
             "type": "text/javascript",
             "exec": [
-              "pm.test(\"History\", () => pm.response.to.have.status(200));"
+              "pm.test(\"History\", () => pm.response.to.have.status(200));",
+              "pm.test(\"History projection\", () => {const row=pm.response.json().items.find(r=>r.job_id===pm.collectionVariables.get(\"job\")); pm.expect(row.result.InvoicePostTaxTotals).to.eql(\"126.95\"); pm.expect(row.result).to.not.have.property(\"InvoiceLineItems\");});"
             ]
           }
         }

@@ -155,6 +155,17 @@ class InvoiceStack(Stack):
             bucket.grant_read(function, "source/*")
             bucket.grant_read(function, "results/*")
             bucket.grant_put(function, "results/*")
+        api.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["dynamodb:DeleteItem"],
+                resources=[table.table_arn],
+                conditions={
+                    "ForAnyValue:StringEquals": {
+                        "dynamodb:EnclosingOperation": "TransactWriteItems"
+                    }
+                },
+            )
+        )
         bucket.grant_put(api, "source/*")
         role.grant_pass_role(worker)
         worker.add_to_role_policy(

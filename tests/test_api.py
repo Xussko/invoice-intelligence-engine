@@ -94,8 +94,42 @@ def test_preview_recompute_and_audit(system):
     assert c.post(route, json=body).status_code == 409
     assert c.get(url + "/result?version=1").json() == json.loads(r.model_dump_json())
     assert c.get(url + "/result").json() == result
+    row = c.get(ROOT, params={"status": result["Status"]}).json()["items"][0]
+    assert row["version"] == 2
+    assert row["result"]["InvoicePostTaxTotals"] == result["InvoicePostTaxTotals"]
+    assert row["result"]["Issues"] == result["Issues"][:1]
     assert "Matched purchase record" in c.get(url + "/events").text
     assert c.get(url + "/events?limit=1").json()["cursor"]
+
+
+def test_history_projects_legacy_sqlite_revisions(system, monkeypatch):
+    store, c = system
+    jid = post(c).json()["job_id"]
+    original = work(store, jid)
+    pinned = c.get(f"{ROOT}/{jid}/result?version=1").content
+    with store.tx() as db:
+        db.execute("ALTER TABLE jobs DROP COLUMN summary")
+        db.execute("PRAGMA user_version=1")
+    legacy = Store(store.root)
+    client = TestClient(app_for(legacy, local=True))
+
+    def unexpected(*args):
+        pytest.fail("The inbox loaded a full revision")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(legacy, "result", unexpected)
+        page = client.get(ROOT, params={"status": "COMPLETED"})
+        assert page.status_code == 200
+        (row,) = page.json()["items"]
+        assert row["job_id"] == jid and row["version"] == 1 and row["retry_after"] is None
+        assert row["result"] == {
+            "Vendor": original.Vendor,
+            "InvoiceID": original.InvoiceID,
+            "Currency": original.Currency,
+            "InvoicePostTaxTotals": "126.95",
+            "Issues": [],
+        }
+    assert client.get(f"{ROOT}/{jid}/result?version=1").content == pinned
 
 
 def test_invalid_intake(system):

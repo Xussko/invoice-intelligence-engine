@@ -11,7 +11,16 @@ test("Refresh older pages and keep the current search across polls", async ({ pa
     created: "2026-08-19T12:00:00Z",
     status: i < 5 ? "COMPLETED" : "QUEUED",
     retry_after: i < 5 ? null : 2,
-    result: null,
+    result:
+      i < 5
+        ? {
+            Vendor: "Paper Works",
+            InvoiceID: "REF-" + i,
+            Currency: "USD",
+            InvoicePostTaxTotals: "10.50",
+            Issues: [],
+          }
+        : null,
     error: null,
   }));
   await page.route("**/v1/invoices?limit=50**", async (route) => {
@@ -24,6 +33,13 @@ test("Refresh older pages and keep the current search across polls", async ({ pa
     if (older && ++refreshes === 2) {
       rows[56].status = "COMPLETED";
       rows[56].retry_after = null;
+      rows[56].result = {
+        Vendor: "Harbor Office",
+        InvoiceID: "REF-OLDEST",
+        Currency: "USD",
+        InvoicePostTaxTotals: "19.95",
+        Issues: [],
+      };
     }
     await route.fulfill({
       json: { items: older ? rows.slice(50) : rows.slice(0, 50), cursor: older ? null : "older" },
@@ -39,6 +55,11 @@ test("Refresh older pages and keep the current search across polls", async ({ pa
   await expect(page.locator(".row")).toHaveCount(1);
   await expect.poll(() => refreshes, { timeout: 9000 }).toBeGreaterThanOrEqual(3);
   await expect(page.locator(".row .badge")).toHaveText("Completed");
+  await expect(page.locator(".row")).toContainText("USD 19.95");
+  await page.getByLabel("Search invoices").fill("REF-OLDEST");
+  await expect(page.locator(".row")).toHaveCount(1);
+  await page.getByLabel("Search invoices").fill("Harbor Office");
+  await expect(page.locator(".row")).toHaveCount(1);
   await page.getByRole("button", { name: /Processing/ }).click();
   await expect(page.locator(".row")).toHaveCount(0);
   await page.getByLabel("Search invoices").clear();

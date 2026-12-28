@@ -109,3 +109,25 @@ class Completion(Record):
     timestamp: AwareDatetime
     schema_version: Literal["1.0"] = "1.0"
     result_ref: str
+
+
+class ResultSummary(Record):
+    """Bounded display fields from one published revision."""
+
+    Vendor: str | None = Field(max_length=2048)
+    InvoiceID: str | None = Field(max_length=2048)
+    Currency: str | None = Field(max_length=16)
+    InvoicePostTaxTotals: Annotated[Money, Field(max_length=64)] | None
+    Issues: list[Annotated[str, Field(max_length=256)]] = Field(max_length=1)
+
+    @classmethod
+    def from_result(cls, result: Result):
+        return cls(
+            Vendor=result.Vendor[:2048] if result.Vendor is not None else None,
+            InvoiceID=result.InvoiceID[:2048] if result.InvoiceID is not None else None,
+            Currency=result.Currency[:16] if result.Currency is not None else None,
+            InvoicePostTaxTotals=result.InvoicePostTaxTotals
+            if result.InvoicePostTaxTotals is not None and len(result.InvoicePostTaxTotals) <= 64
+            else None,
+            Issues=[result.Issues[0][:256]] if result.Issues else [],
+        )

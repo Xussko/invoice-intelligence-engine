@@ -31,6 +31,19 @@ The key lasts for the lifetime of the owner’s local job. Same content under an
 
 Snapshots and event history can contain sensitive source data. Keep local state private and synthetic. No automatic local expiry. Archive the entire state directory with processes stopped before removing any local data.
 
+### Inbox
+
+`GET /v1/invoices` returns up to 50 job summaries per page. Each published row
+includes the vendor, invoice reference, currency, gross total and first issue
+from that revision. Display fields have bounded lengths as specified in OpenAPI.
+Use `GET /v1/invoices/{job_id}` for the full result and review categories.
+Use `GET /v1/invoices/{job_id}/result?version=N` to download a pinned revision.
+
+Follow a non-null cursor even when a page has no items. Cloud indexes can lag
+behind recent writes. History rechecks the current owner and requested status
+before returning a job. A job that recently entered the requested status may
+appear on a later refresh.
+
 ### Confirming a review
 
 Both requests use the identical Review JSON and authenticated owner. First

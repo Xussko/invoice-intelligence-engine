@@ -726,7 +726,7 @@
         "properties": {
           "items": {
             "items": {
-              "$ref": "#/components/schemas/Job"
+              "$ref": "#/components/schemas/JobSummary"
             },
             "type": "array",
             "title": "Items"
@@ -816,16 +816,6 @@
             ],
             "title": "Error"
           },
-          "result": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/Result"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
           "retry_after": {
             "anyOf": [
               {
@@ -836,14 +826,6 @@
               }
             ],
             "title": "Retry After"
-          },
-          "categories": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "type": "array",
-            "title": "Categories"
           },
           "can_retry": {
             "type": "boolean",
@@ -856,6 +838,24 @@
           "digest": {
             "type": "string",
             "title": "Digest"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Result"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "categories": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "type": "array",
+            "title": "Categories"
           }
         },
         "type": "object",
@@ -870,14 +870,134 @@
           "name",
           "duplicate",
           "error",
-          "result",
           "retry_after",
-          "categories",
           "can_retry",
           "can_review",
-          "digest"
+          "digest",
+          "result",
+          "categories"
         ],
         "title": "Job"
+      },
+      "JobSummary": {
+        "properties": {
+          "job_id": {
+            "type": "string",
+            "title": "Job Id"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "QUEUED",
+              "EXTRACTING",
+              "CLASSIFYING",
+              "VALIDATING",
+              "RETRY_PENDING",
+              "FAILED",
+              "NEEDS_REVIEW",
+              "COMPLETED"
+            ],
+            "title": "Status"
+          },
+          "mode": {
+            "type": "string",
+            "title": "Mode"
+          },
+          "created": {
+            "type": "string",
+            "title": "Created"
+          },
+          "updated": {
+            "type": "string",
+            "title": "Updated"
+          },
+          "attempt": {
+            "type": "integer",
+            "title": "Attempt"
+          },
+          "version": {
+            "type": "integer",
+            "title": "Version"
+          },
+          "name": {
+            "type": "string",
+            "title": "Name"
+          },
+          "duplicate": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duplicate"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          },
+          "retry_after": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retry After"
+          },
+          "can_retry": {
+            "type": "boolean",
+            "title": "Can Retry"
+          },
+          "can_review": {
+            "type": "boolean",
+            "title": "Can Review"
+          },
+          "digest": {
+            "type": "string",
+            "title": "Digest"
+          },
+          "result": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ResultSummary"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "type": "object",
+        "required": [
+          "job_id",
+          "status",
+          "mode",
+          "created",
+          "updated",
+          "attempt",
+          "version",
+          "name",
+          "duplicate",
+          "error",
+          "retry_after",
+          "can_retry",
+          "can_review",
+          "digest",
+          "result"
+        ],
+        "title": "JobSummary"
       },
       "Line": {
         "properties": {
@@ -1329,6 +1449,79 @@
           "usage_status"
         ],
         "title": "Result"
+      },
+      "ResultSummary": {
+        "properties": {
+          "Vendor": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Vendor"
+          },
+          "InvoiceID": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2048
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiceid"
+          },
+          "Currency": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 16
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Currency"
+          },
+          "InvoicePostTaxTotals": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 64,
+                "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Invoiceposttaxtotals"
+          },
+          "Issues": {
+            "items": {
+              "type": "string",
+              "maxLength": 256
+            },
+            "type": "array",
+            "maxItems": 1,
+            "title": "Issues"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "Vendor",
+          "InvoiceID",
+          "Currency",
+          "InvoicePostTaxTotals",
+          "Issues"
+        ],
+        "title": "ResultSummary",
+        "description": "Bounded display fields from one published revision."
       },
       "Review": {
         "properties": {

@@ -22,6 +22,7 @@ import { badgeText, errorText, type Job, label, request, shortDate } from "./cli
 import { Detail, type Draft } from "./review";
 
 type History = components["schemas"]["History"];
+type JobSummary = components["schemas"]["JobSummary"];
 
 function Badge({ status }: { status: string }) {
   return (
@@ -139,7 +140,7 @@ function Intake({
 }
 export default function Home() {
   const [id, setId] = useState(""),
-    [items, setItems] = useState<Job[]>([]),
+    [items, setItems] = useState<JobSummary[]>([]),
     [filter, setFilter] = useState("All"),
     [search, setSearch] = useState(""),
     [cursor, setCursor] = useState<string | null>(null),
@@ -189,7 +190,7 @@ export default function Home() {
         } else {
           // Refresh a complete window, including pending jobs beyond page one.
           // Keep the old boundary if new arrivals shift the cursor between polls.
-          const windowRows = new Map<string, Job>();
+          const windowRows = new Map<string, JobSummary>();
           const boundary = oldestLoaded.current;
           const depth = requestedPages.current;
           let next: string | null = null;
@@ -240,7 +241,7 @@ export default function Home() {
     }
   }
   const tabs = ["All", "NEEDS_REVIEW", "COMPLETED", "Processing", "FAILED"];
-  const match = (j: Job, t: string) =>
+  const match = (j: JobSummary, t: string) =>
     t === "All" || j.status === t || (t === "Processing" && j.retry_after);
   const filtered = items.filter(
     (j) =>

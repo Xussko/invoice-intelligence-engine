@@ -11,7 +11,7 @@ from botocore.exceptions import ClientError
 
 from invoice_engine.application.review import correct
 from invoice_engine.domain.catalog import Policy
-from invoice_engine.domain.contracts import Completion, Invoice, Result
+from invoice_engine.domain.contracts import Completion, Invoice, Result, ResultSummary
 from invoice_engine.domain.duplicates import Conflict, identity, pending_copy, reviewed, revision
 
 from .bedrock import PROMPT_VERSION
@@ -194,10 +194,21 @@ class Cloud:
             ScanIndexForward=False,
             Limit=limit,
         )
-        rows = [self.get(owner, unpack(r)["id"]) for r in response["Items"]]
-        return rows, rows[-1]["sort"].split("#") if rows and response.get(
-            "LastEvaluatedKey"
-        ) else None
+        rows = []
+        for item in response["Items"]:
+            jid = unpack(item)["id"]
+            try:
+                row = self.get(owner, jid)
+            except KeyError:
+                continue
+            if status and row["status"] != status:
+                continue
+            if row["version"] and "summary" not in row:
+                result = self.result(owner, jid, row["version"])
+                row["summary"] = ResultSummary.from_result(result).model_dump()
+            rows.append(row)
+        last_key = response.get("LastEvaluatedKey")
+        return rows, unpack(last_key)["sort"].split("#", 1) if last_key else None
 
     def timeline(self, owner, jid, cursor, limit):
         job = self.get(owner, jid)
@@ -349,7 +360,14 @@ class Cloud:
                 )
             )
         candidate = dict(
-            job, version=v, facts=facts, usage=usage, error=None, business=claim, duplicate=target
+            job,
+            version=v,
+            facts=facts,
+            usage=usage,
+            error=None,
+            business=claim,
+            duplicate=target,
+            summary=ResultSummary.from_result(result).model_dump(),
         )
         details = {"version": v, "issues": result.Issues, "duplicate": target}
         if edit:

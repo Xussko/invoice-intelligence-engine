@@ -226,7 +226,7 @@ export interface components {
         /** History */
         History: {
             /** Items */
-            items: components["schemas"]["Job"][];
+            items: components["schemas"]["JobSummary"][];
             /** Cursor */
             cursor: string | null;
         };
@@ -255,19 +255,54 @@ export interface components {
             duplicate: string | null;
             /** Error */
             error: string | null;
-            result: components["schemas"]["Result"] | null;
             /** Retry After */
             retry_after: number | null;
-            /** Categories */
-            categories: {
-                [key: string]: unknown;
-            }[];
             /** Can Retry */
             can_retry: boolean;
             /** Can Review */
             can_review: boolean;
             /** Digest */
             digest: string;
+            result: components["schemas"]["Result"] | null;
+            /** Categories */
+            categories: {
+                [key: string]: unknown;
+            }[];
+        };
+        /** JobSummary */
+        JobSummary: {
+            /** Job Id */
+            job_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "QUEUED" | "EXTRACTING" | "CLASSIFYING" | "VALIDATING" | "RETRY_PENDING" | "FAILED" | "NEEDS_REVIEW" | "COMPLETED";
+            /** Mode */
+            mode: string;
+            /** Created */
+            created: string;
+            /** Updated */
+            updated: string;
+            /** Attempt */
+            attempt: number;
+            /** Version */
+            version: number;
+            /** Name */
+            name: string;
+            /** Duplicate */
+            duplicate: string | null;
+            /** Error */
+            error: string | null;
+            /** Retry After */
+            retry_after: number | null;
+            /** Can Retry */
+            can_retry: boolean;
+            /** Can Review */
+            can_review: boolean;
+            /** Digest */
+            digest: string;
+            result: components["schemas"]["ResultSummary"] | null;
         };
         /** Line */
         Line: {
@@ -404,6 +439,22 @@ export interface components {
              * @enum {string}
              */
             usage_status: "not_used" | "complete" | "incomplete";
+        };
+        /**
+         * ResultSummary
+         * @description Bounded display fields from one published revision.
+         */
+        ResultSummary: {
+            /** Vendor */
+            Vendor: string | null;
+            /** Invoiceid */
+            InvoiceID: string | null;
+            /** Currency */
+            Currency: string | null;
+            /** Invoiceposttaxtotals */
+            InvoicePostTaxTotals: string | null;
+            /** Issues */
+            Issues: string[];
         };
         /** Review */
         Review: {
