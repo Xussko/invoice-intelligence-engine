@@ -55,7 +55,7 @@ test("Native basket matches its source, displayed totals and downloaded revision
     InvoicePostTaxTotals: "126.95",
     InvoiceLineItems: [{ TaxAmount: "1.25" }, { TaxAmount: "14.40" }, { TaxAmount: "0.00" }],
   });
-  await expect(page.locator(".totals strong:last-child")).toHaveText(["111.30", "15.65", "126.95"]);
+  await expect(page.locator(".totals .calculated")).toHaveText(["111.30", "15.65", "126.95"]);
   expect(await read("/result?version=1")).toEqual(job.result);
 });
 
@@ -91,7 +91,7 @@ test("Reasoned correction preserves the original download and audits one decisio
   expect((await read()).result).toEqual(job.result);
   await page.getByText("Confirm revision").click();
   await expect(page.locator(".heading .COMPLETED")).toBeVisible();
-  await expect(page.locator(".totals strong:last-child")).toHaveText(["10.00", "0.50", "10.50"]);
+  await expect(page.locator(".totals .calculated")).toHaveText(["10.00", "0.50", "10.50"]);
   const current = await read();
   expect(current.version).toBe(2);
   expect(current.result).toMatchObject({

@@ -284,7 +284,7 @@ export function Detail({
             Source
           </FileLink>
           {r && (
-            <FileLink className="primary" href={api + base + "/result"}>
+            <FileLink className="primary" href={api + base + "/result?version=" + r.ResultVersion}>
               <Download />
               Result JSON
             </FileLink>
@@ -506,20 +506,35 @@ export function Detail({
               r.InvoiceLineItems.some((line) => line.LinePreTax !== null) && (
                 <p>Known line amounts are provisional. Invoice totals are pending.</p>
               )}
-            <div className="totals">
-              <div>
-                <span>{r.Currency || "Currency unknown"}</span>
-                <span>Printed</span>
-                <span>Calculated</span>
-              </div>
-              {[r.InvoicePreTaxTotals, r.InvoiceTaxTotals, r.InvoicePostTaxTotals].map((v, i) => (
-                <div key={["subtotal", "tax", "total"][i]}>
-                  <strong>{["Subtotal", "Tax", "Total"][i]}</strong>
-                  <span>{r.Printed[["subtotal", "tax", "total"][i]] || "—"}</span>
-                  <strong>{v || "Pending"}</strong>
-                </div>
-              ))}
-            </div>
+            <table className="totals">
+              <caption>Delta = calculated minus printed</caption>
+              <thead>
+                <tr>
+                  <th scope="col">{r.Currency || "Currency unknown"}</th>
+                  <th scope="col">Printed</th>
+                  <th scope="col">Calculated</th>
+                  <th scope="col">Delta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(
+                  [
+                    ["subtotal", "Subtotal", r.InvoicePreTaxTotals],
+                    ["tax", "Tax", r.InvoiceTaxTotals],
+                    ["total", "Total", r.InvoicePostTaxTotals],
+                  ] as const
+                ).map(([key, name, calculated]) => (
+                  <tr key={key}>
+                    <th scope="row">{name}</th>
+                    <td>{r.Printed[key] ?? "—"}</td>
+                    <td className="calculated">{calculated ?? "Pending"}</td>
+                    <td aria-label={r.Deltas[key] === undefined ? "Unavailable" : undefined}>
+                      {r.Deltas[key] ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
             {editable && (
               <section className="edit">
                 <h2>Resolve review</h2>

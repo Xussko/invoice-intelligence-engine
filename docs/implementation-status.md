@@ -17,11 +17,13 @@
 
 Payable-looking rows after a table closes now retain their source and hold the invoice with pending final totals when the columns cannot be assigned. Invoice-wide percentage discounts require review in both percentage-first and discount-first wording. Parser and reconciliation regressions cover delivery prose, explicit line discounts, unrelated edits and rows on a later page.
 
+The main result download now follows the revision shown on screen. Both browser winner orders preserved the other reviewer's pending revision until the reviewer opened the latest result. The totals table shows the server's signed calculated-minus-printed delta and distinguishes zero from an unavailable comparison. The production browser suite passed 14 cases, including the two revision orders, mobile discrepancy checks, OCR and the enabled simulated retry drill.
+
 The production browser suite passed 11 cases twice on separate fresh stores with retries disabled. The two new lifecycle cases also passed individually on empty stores. They compare uploaded bytes, source download, job identity, displayed money, downloaded results and audit history. The authentication unit test uses a stub. The empty-list and pagination tests intercept list responses. The retry scenario starts with an injected failure.
 
 For a focused run, follow the README local setup and start the API, worker and static site with a fresh shared INVOICE_HOME. In web run `pnpm test spec/lifecycle.spec.ts --retries=0`, or select one case with `-g "Native basket"` or `-g "Reasoned correction"`. The fixture generator uses the project virtual environment unless INVOICE_TEST_PYTHON points to another interpreter with the locked dependencies.
 
-For all 11 scenarios, generate the README samples and run `uv run --locked python tools/demo.py --simulate-failure` before starting the worker. Use the same fresh INVOICE_HOME for the drill and services. In the web test shell set `$env:INVOICE_DRILL="1"` on PowerShell or `export INVOICE_DRILL=1` on POSIX. Run `pnpm test --retries=0`. Stage a new failure on a fresh store before each repeat.
+For the full suite, generate the README samples and run `uv run --locked python tools/demo.py --simulate-failure` before starting the worker. Use the same fresh INVOICE_HOME for the drill and services. In the web test shell set `$env:INVOICE_DRILL="1"` on PowerShell or `export INVOICE_DRILL=1` on POSIX. Run `pnpm test --retries=0`. Stage a new failure on a fresh store before each repeat.
 
 The nine browser scenarios passed in CI order with a staged retry and a Newman upload. On an empty store the mobile OCR scenario initially failed before uploading. It now checks its own inbox row after the scan, including horizontal overflow on both screens. It passed alone on an empty store with the generated samples and the real local worker.
 

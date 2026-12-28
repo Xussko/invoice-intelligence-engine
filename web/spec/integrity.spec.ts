@@ -2,6 +2,65 @@ import fs from "node:fs";
 import { expect, test } from "@playwright/test";
 import { upload } from "./fixtures";
 
+for (const [category, gross] of [
+  ["STATIONERY", "10.50"],
+  ["ELECTRONICS", "11.80"],
+]) {
+  test(`Downloads follow each reviewer's displayed revision at ${gross}`, async ({ page, browser }) => {
+    await upload(page, ["Bundle X 1 10.00"]);
+    const href = await page.getByRole("link", { name: "Result JSON" }).getAttribute("href");
+    if (!href) throw new Error("Missing result link");
+    const api = new URL(href);
+    api.search = "";
+    const get = async (url: string) => {
+      const response = await page.request.get(url);
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    const read = async (screen = page, name = "Result JSON") => {
+      const waiting = screen.waitForEvent("download");
+      await screen.getByRole("link", { name }).click();
+      return JSON.parse(fs.readFileSync(await (await waiting).path(), "utf8"));
+    };
+    const original = await get(`${api}?version=1`);
+    const other = await browser.newContext();
+    try {
+      const stale = await other.newPage();
+      await stale.goto(page.url());
+      for (const [reviewer, choice] of [
+        [page, category],
+        [stale, category === "STATIONERY" ? "ELECTRONICS" : "STATIONERY"],
+      ] as const) {
+        await reviewer.getByLabel("Category L1").selectOption(choice);
+        await reviewer.getByPlaceholder("What did you verify?").fill("Checked purchasing record");
+        await reviewer.getByText("Preview changes").click();
+        await expect(reviewer.getByText("Proposed total")).toBeVisible();
+      }
+      await expect(page.locator(".edit aside")).toContainText(gross);
+      await page.getByText("Confirm revision").click();
+      await expect(page.locator(".heading .COMPLETED")).toBeVisible();
+      const committed = await get(`${api}?version=2`);
+      expect(committed.InvoicePostTaxTotals).toBe(gross);
+      expect(await read()).toEqual(committed);
+      await expect(stale.locator(".heading")).toContainText("v1");
+      expect(await read(stale)).toEqual(original);
+      await stale.getByText("Confirm revision").click();
+      await expect(stale.getByText(/Version changed/)).toBeVisible();
+      expect(await read(stale)).toEqual(original);
+      const newTab = stale.waitForEvent("popup");
+      await stale.getByText("Compare latest in new tab").click();
+      const latest = await newTab;
+      await expect(latest.locator(".heading")).toContainText("v2");
+      expect(await read(latest)).toEqual(committed);
+      await latest.getByText("Activity & revisions").click();
+      expect(await read(latest, "Download revision 1")).toEqual(original);
+      expect(await get(api.href)).toEqual(committed);
+    } finally {
+      await other.close();
+    }
+  });
+}
+
 test("Only the latest matching preview can be confirmed", async ({ page, context }) => {
   await upload(page, ["Bundle X 1 10.00"]);
   const category = page.getByLabel("Category L1");
