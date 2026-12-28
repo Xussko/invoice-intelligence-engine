@@ -214,6 +214,10 @@ def parse(rows: list[Evidence]) -> Invoice:
             values[key] = value
 
     for row in rows:
+        if row.Source == "ocr" and re.fullmatch(r"P\d+U\d+R\d+", row.ID):
+            issues.append("unresolved_image_region")
+            fields["risk." + row.ID] = row
+            continue
         s = row.Text.strip()
         if row.Quality is not None and row.Quality < 85:
             issues.append("low_ocr_quality")

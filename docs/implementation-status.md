@@ -66,3 +66,14 @@ Docker was unavailable on the Windows host. Ubuntu CI exercised Compose and Linu
 No AWS resources were created. Live model evaluation, authorized deployment, alert delivery, spending controls, retention cleanup, permissions under real Cognito groups, and a full sandbox recovery drill remain pending. The repository has no paid workflow or automatically enabled deployment. Never enable them without a named sandbox, identity, model, region and cost approval. See the [AWS procedure](aws.md).
 
 The runtime uses heuristics for invoice layouts and conservative catalog evidence. It cannot guarantee detection of multiple invoices with missing references, hidden PDF text or every unsupported charge. Contradictory printed amounts can require replacement documents. Local shell access grants access to the synthetic database. This project is a demonstration only.
+
+### Mixed PDF verification
+
+A native text layer no longer establishes coverage of embedded images.
+The worker renders once for candidate regions, limits crops to one page of
+pixels and 16 regions, and uses display coordinates to reconcile overlaps.
+Small decorative marks under 52 points on both axes are excluded. Missing,
+conflicting or timed-out region evidence requires a corrected source.
+Synthetic native, mixed and scanned two-row worker controls each yielded
+20.00 net, 1.00 tax, 21.00 gross and one completion. The offline suite
+passed 110 tests including a real OCR overlay and a failed recognition.

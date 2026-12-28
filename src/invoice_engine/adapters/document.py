@@ -11,6 +11,7 @@ from PIL import Image, ImageOps
 from invoice_engine.domain.contracts import Evidence
 
 from .ocr import recognize
+from .regions import displayed, images, mixed
 
 MAX_FILE = 3 * 1024 * 1024
 MAX_PIXELS = 50_000_000
@@ -29,7 +30,6 @@ def read(path: Path) -> bytes:
 
 
 def native(page, n: int) -> list[Evidence]:
-    w, h = page.get_size()
     with closing(page.get_textpage()) as text:
         if text.count_chars() > 60000:
             raise InvalidDocument("Page text limit")
@@ -40,16 +40,19 @@ def native(page, n: int) -> list[Evidence]:
             if not value:
                 continue
             box = None
-            if not page.get_rotation() and raw.isascii():
+            if raw.isascii():
                 coords = [
                     text.get_charbox(j) for j in range(m.start(), m.end()) if not raw[j].isspace()
                 ]
-                x1 = max(0, min(c[0] for c in coords) / w)
-                y1 = max(0, 1 - max(c[3] for c in coords) / h)
-                x2 = min(1, max(c[2] for c in coords) / w)
-                y2 = min(1, 1 - min(c[1] for c in coords) / h)
-                if x1 < x2 and y1 < y2:
-                    box = (x1, y1, x2, y2)
+                box = displayed(
+                    page,
+                    (
+                        min(c[0] for c in coords),
+                        min(c[1] for c in coords),
+                        max(c[2] for c in coords),
+                        max(c[3] for c in coords),
+                    ),
+                )
             lines.append(Evidence(ID=f"P{n}R{len(lines) + 1}", Page=n, Text=value, Box=box))
     return lines
 
@@ -85,7 +88,9 @@ def extract(data: bytes) -> list[Evidence]:
                 if min(w, h) < 10 or max(w, h) > 3200 or budget < 0:
                     raise InvalidDocument("Page dimensions exceed limit")
                 lines = native(page, i + 1)
-                if sum(len(l.Text) for l in lines) < 40 or any("\ufffd" in l.Text for l in lines):
+                if lines and (regions := images(page)):
+                    lines = mixed(page, i + 1, lines, regions)
+                elif sum(len(l.Text) for l in lines) < 40 or any("\ufffd" in l.Text for l in lines):
                     raster = page.render(scale=2.5).to_pil().convert("RGB")
                     lines = recognize(raster, i + 1) or lines
                 rows.extend(lines)
