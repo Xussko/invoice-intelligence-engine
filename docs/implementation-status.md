@@ -117,3 +117,15 @@ thin image marks are excluded by size. The original cutoff silently ignored
 the stamp and completed at 10.50. The permanent worker test now requires
 inspectable evidence, a hold and zero completion records. The application
 suite passed 118 tests and the package passed 32 offline infrastructure tests.
+
+### Paginated expense verification
+
+Provider index equality permits fragments to share a page. Each payable page
+in a multi-page or multi-group result requires supplier and reference
+evidence. Geometry and page still constrain which raw observations can
+corroborate structured items. Conflicting cells and currencies remain
+available to the reviewer with source locations. Tests reproduced the
+unidentified same-index page and missing currency observations before the
+fix. All 36 packaged offline infrastructure tests passed, including the
+archived synthetic response controls. The application suite passed 118
+tests. Both final local campaigns passed J01 through J09.

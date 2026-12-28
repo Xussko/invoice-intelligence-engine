@@ -85,6 +85,9 @@ def test_order_and_multiplicity():
         assert doc.Items[0].UnitPrice is None
         assert {e.Text for e in doc.Items[0].Evidence} >= {"10.00", "20.00"}
         assert "L1.conflicting_UnitPrice" in doc.Issues
+        assert {"10.00", "20.00"} <= {
+            e.Text for k, e in doc.Fields.items() if k.startswith("risk.")
+        }
     fields[-1 if fields[-1]["ValueDetection"]["Text"] == "20.00" else 0] = val("UNIT_PRICE", "10.0")
     assert not normalize(packet).Issues
     packet = expense()
@@ -247,3 +250,62 @@ def test_raw_summaries_and_page_fragments():
     first, second = documents(packet)
     del first["ExpenseIndex"], second["ExpenseIndex"]
     assert "ambiguous_expense_group" in normalize(packet).Issues
+
+
+@pytest.mark.parametrize("same_fragment", [False, True])
+def test_index_alone_cannot_attach_an_unidentified_page(same_fragment):
+    packet = expense(second=True)
+    first, second = documents(packet)
+    second["ExpenseIndex"] = first["ExpenseIndex"]
+    if same_fragment:
+        first["LineItemGroups"].extend(second["LineItemGroups"])
+        documents(packet).pop()
+    doc = normalize(packet)
+    assert "ambiguous_expense_group" in doc.Issues
+    assert {e.Page for line in doc.Items for e in line.Evidence} == {1, 2}
+    addition = deepcopy(first["SummaryFields"])
+    for field in addition:
+        field["PageNumber"] = 2
+    (first if same_fragment else second)["SummaryFields"].extend(addition)
+    assert not normalize(packet).Issues
+
+
+def test_block_and_structured_fragments_share_only_the_same_group_and_page():
+    packet = expense()
+    first = documents(packet)[0]
+    block = first.pop("Blocks")[0]
+    block["Id"] = "same-observation"
+    packet.append(
+        {
+            "JobStatus": "SUCCEEDED",
+            "ExpenseDocuments": [{"ExpenseIndex": 1, "Blocks": [block, deepcopy(block)]}],
+        }
+    )
+    assert not normalize(packet).Issues
+    packet[1]["ExpenseDocuments"][0]["ExpenseIndex"] = 2
+    assert "unallocated_payable_row" in normalize(packet).Issues
+    packet[1]["ExpenseDocuments"][0]["ExpenseIndex"] = 1
+    block["Page"] = 2
+    packet[1]["ExpenseDocuments"][0]["Blocks"] = [block]
+    assert "unallocated_payable_row" in normalize(packet).Issues
+
+
+def test_currency_observations_keep_source_locations():
+    packet = expense()
+    doc = documents(packet)[0]
+    conflict = val("VENDOR_NAME", "Review Office", 2)
+    conflict["Currency"] = {"Code": "EUR"}
+    conflict["ValueDetection"]["Geometry"] = {
+        "BoundingBox": {"Top": 0.2, "Left": 0.1, "Width": 0.1, "Height": 0.03}
+    }
+    doc["SummaryFields"].append(conflict)
+    for _ in range(2):
+        doc["SummaryFields"].reverse()
+        facts = normalize(packet)
+        assert facts.Currency is None and "unresolved_expense_evidence" in facts.Issues
+        evidence = [
+            e for k, e in facts.Fields.items() if k == "Currency" or k.startswith("Currency.")
+        ]
+        assert {(e.Text, e.Page) for e in evidence} == {("USD", 1), ("EUR", 2)}
+        assert any(e.Text == "EUR" and e.Box and e.Box[1] == 0.2 for e in evidence)
+        assert {e.Text for k, e in facts.Fields.items() if k.startswith("risk.")} == {"USD", "EUR"}
