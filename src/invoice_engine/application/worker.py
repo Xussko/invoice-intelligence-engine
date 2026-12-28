@@ -1,6 +1,6 @@
 """One claim per invocation. IO runs outside of SQLite write transactions."""
 
-from invoice_engine.adapters.bedrock import ProviderError, classify, configured, totals
+from invoice_engine.adapters.bedrock import ProviderError, classify, compatible, configured, totals
 from invoice_engine.adapters.document import InvalidDocument
 from invoice_engine.adapters.local import Store
 from invoice_engine.adapters.sandbox import isolated
@@ -25,6 +25,9 @@ def work(store: Store, jid: str | None = None):
         else:
             client, model, region = configured()
             ledger = store.calls(job)
+            if not compatible(ledger, model, region):
+                store.move(job, "FAILED", "model_version_unavailable")
+                return None
             doc = classify(
                 doc, policy, client, model, region, ledger, lambda call: store.meter(job, call)
             )

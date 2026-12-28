@@ -19,6 +19,7 @@ from invoice_engine.adapters.bedrock import (
     PROMPT_VERSION,
     ProviderError,
     classify,
+    compatible,
     configured,
     totals,
 )
@@ -142,18 +143,15 @@ def advance(store, job, textract, model_factory=configured):
     policy = Policy.parse(job["policy"].encode(), job["catalog"])
     ledger = list(job.get("ledger", []))
 
-    def meter(call):
-        call["attempt"] = int(job["attempt"])
-        job.setdefault("ledger", []).append(call)
-        store.save(job, "CLASSIFYING", delay=150, details=call)
-
     if not job.get("classified"):
         if job.get("prompt") != PROMPT_VERSION:
             return fail(store, job, "prompt_version_unavailable")
         runtime, model_id, region = model_factory()
-        if any((call["model"], call["region"]) != (model_id, region) for call in ledger):
+        if not compatible(ledger, model_id, region):
             return fail(store, job, "model_version_unavailable")
-        doc = classify(doc, policy, runtime, model_id, region, ledger, meter)
+        doc = classify(
+            doc, policy, runtime, model_id, region, ledger, lambda call: store.meter(job, call)
+        )
         job["classified"] = store.blob(
             f"results/{jid}/decision-{job['generation']}", doc.model_dump_json().encode()
         )

@@ -144,3 +144,15 @@ Legacy records remained readable and version-pinned downloads retained
 their evidence. A stale-only status page advanced past stale and foreign
 hits to the next eligible row. The private browser replay passed J01,
 J03, J06 and J07. J07 matched 63 distinct inbox IDs against API pages.
+
+### Model interruption and completion scope
+
+The original synthetic interruption produced three provider sends and two
+recorded calls. Each adapter now commits a reservation under the worker lease
+before a send and finalizes the same attempt on receipt. In the after-send
+recovery test, three sends leave three attempts. Missing usage stays unknown
+and successful receipts retain their counts. The six-slot cap spans recovery
+and legacy receipts count toward it. Repeating a receipt adds no usage.
+Offline tests cover all three interruption boundaries, stale and foreign
+leases, rejection before send and a successful result. See the model
+boundary for the distinction between reservations and confirmed responses.

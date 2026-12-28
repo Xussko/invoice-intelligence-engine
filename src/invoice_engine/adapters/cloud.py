@@ -14,7 +14,7 @@ from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result, ResultSummary
 from invoice_engine.domain.duplicates import Conflict, identity, pending_copy, reviewed, revision
 
-from .bedrock import PROMPT_VERSION
+from .bedrock import PROMPT_VERSION, update_attempt
 from .local import now
 
 
@@ -109,6 +109,24 @@ class Cloud:
             raise
         job.clear()
         job.update(row)
+
+    def meter(self, job, call):
+        current = self.read(job["pk"])
+        if (
+            current.get("owner") != job["owner"]
+            or current.get("generation") != job["generation"]
+            or current.get("status") != "CLASSIFYING"
+            or current.get("due", 0) <= time.time()
+        ):
+            raise Conflict("Classification lease expired")
+        ledger = list(current.get("ledger", []))
+        entry = dict(call, attempt=int(job["attempt"]))
+        if update_attempt(ledger, entry):
+            # Only update the invocation snapshot after the generation-checked
+            # write succeeds, including when a reservation fails before send.
+            candidate = dict(job, ledger=ledger)
+            self.save(candidate, "CLASSIFYING", delay=150, details=entry)
+            job.update(candidate)
 
     def submit(self, owner, name, data, policy, key=None, mode="bedrock"):
         if len(policy.raw) > 60000:

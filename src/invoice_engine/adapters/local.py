@@ -11,6 +11,7 @@ from hashlib import sha256
 from pathlib import Path
 from uuid import UUID, uuid4
 
+from invoice_engine.adapters.bedrock import update_attempt
 from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result, ResultSummary
@@ -254,6 +255,7 @@ class Store:
         current = db.execute("SELECT * FROM jobs WHERE id=?", (job["id"],)).fetchone()
         if (
             not current
+            or current["owner"] != job["owner"]
             or current["lease"] != job["lease"]
             or current["attempt"] != job["attempt"]
             or current["expiry"] <= self.clock()
@@ -282,20 +284,33 @@ class Store:
             log(db, job["id"], status, error=error)
             job["status"] = status
 
-    def calls(self, job):
-        with self.tx(False) as db:
-            return [
-                json.loads(r[0])
-                for r in db.execute(
-                    "SELECT payload FROM events WHERE job=? AND kind='MODEL_CALL' ORDER BY seq",
-                    (job["id"],),
-                )
-            ]
+    def calls(self, job, db=None):
+        if db is None:
+            with self.tx(False) as connection:
+                return self.calls(job, connection)
+        if job["status"] != "CLASSIFYING":
+            raise Conflict("Classification lease required")
+        self.fence(db, job)
+        ledger: list[dict] = []
+        for row in db.execute(
+            """SELECT kind,payload FROM events WHERE job=?
+               AND kind IN ('MODEL_CALL','MODEL_RESERVED','MODEL_RECEIPT') ORDER BY seq""",
+            (job["id"],),
+        ):
+            data = json.loads(row["payload"])
+            if row["kind"] == "MODEL_CALL":
+                ledger.append(data)
+            else:
+                update_attempt(ledger, data)
+        return ledger
 
     def meter(self, job, call):
         with self.tx() as db:
-            self.fence(db, job)
-            log(db, job["id"], "MODEL_CALL", attempt=job["attempt"], **call)
+            ledger = self.calls(job, db)
+            entry = dict(call, attempt=job["attempt"])
+            if update_attempt(ledger, entry):
+                kind = "MODEL_RESERVED" if call["state"] == "reserved" else "MODEL_RECEIPT"
+                log(db, job["id"], kind, **entry)
 
     def publish(self, job, doc: Invoice, usage=None):
         with self.tx() as db:
