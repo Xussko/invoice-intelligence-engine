@@ -109,3 +109,11 @@ at the top before the existing click. All 15 tests passed on a fresh store
 with retries disabled, including recovery. Newman passed 11 assertions.
 The unchanged dev and holdout corpora matched all prior case outcomes.
 These checks used synthetic data, real local OCR and emulated cloud storage.
+
+### Compact image verification
+
+A 48 by 16 point tax stamp remains a candidate for region OCR. Only tiny,
+thin image marks are excluded by size. The original cutoff silently ignored
+the stamp and completed at 10.50. The permanent worker test now requires
+inspectable evidence, a hold and zero completion records. The application
+suite passed 118 tests and the package passed 32 offline infrastructure tests.

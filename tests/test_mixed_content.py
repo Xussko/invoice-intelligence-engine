@@ -21,7 +21,7 @@ def commit(store, owner, jid, edit):
     return store.review(owner, jid, edit, decision=preview.decision)
 
 
-def make_pdf(images=(), native_rows=1, scan=False):
+def make_pdf(images=(), native_rows=1, scan=False, *, stamp_text=None):
     stream = io.BytesIO()
     canvas = Canvas(stream, pagesize=(612, 792))
     canvas.setFont("Helvetica", 16)
@@ -42,6 +42,14 @@ def make_pdf(images=(), native_rows=1, scan=False):
             image = doc[0].render(scale=3).to_pil().convert("RGB")
         canvas.drawImage(ImageReader(image), x, y, width, height)
 
+    if stamp_text:
+        # A narrow single-cell stamp can still change the payable amount.
+        layer = io.BytesIO()
+        stamp_canvas = Canvas(layer, pagesize=(55, 18))
+        stamp_canvas.setFont("Helvetica", 10)
+        stamp_canvas.drawString(1, 4, stamp_text)
+        stamp_canvas.save()
+        stamp(layer.getvalue(), 46, 444, 48, 16)
     for text, base, scale in images:
         part = io.BytesIO()
         row = Canvas(part, pagesize=(500, 60))
@@ -164,3 +172,16 @@ def test_real_overlay_and_timeout(monkeypatch):
     invoice = parse(document.extract(data))
     assert "unresolved_image_region" in invoice.Issues
     assert any(ev.Box and "failed" in ev.Text for ev in invoice.Fields.values())
+
+
+def test_small_financial_stamp_is_not_a_logo(tmp_path):
+    store = Store(tmp_path)
+    data = make_pdf(stamp_text="Tax 9.00")
+    jid = store.submit("tester", "stamp.pdf", data, Policy.read())
+    result = work(store, jid)
+    assert result.Status == "NEEDS_REVIEW" and (
+        "tax.mismatch" in result.Issues or "unresolved_image_region" in result.Issues
+    )
+    assert any(e.Source == "ocr" and e.Box and e.Page == 1 for e in result.Fields.values())
+    with store.tx(False) as db:
+        assert db.execute("SELECT count(*) FROM completions WHERE job=?", (jid,)).fetchone()[0] == 0

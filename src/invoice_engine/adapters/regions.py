@@ -50,8 +50,10 @@ def images(page) -> list[Region]:
         if not box:
             continue
         x, y, right, bottom = box
-        # Ignore decorative marks too small to contain a legible payable line.
-        if max((right - x) * width, (bottom - y) * height) < 52:
+        # A single price or tax stamp can be much narrower than an item.
+        # Restrict the decoration shortcut to tiny, thin marks only.
+        extent = ((right - x) * width, (bottom - y) * height)
+        if max(extent) < 40 and min(extent) < 5:
             continue
         if len(regions) == MAX_REGIONS or obj.type == pdf.raw.FPDF_PAGEOBJ_FORM:
             return [Region((0, 0, 1, 1), uncertain=True)]
