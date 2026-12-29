@@ -2,7 +2,7 @@
 
 ## From source to decision
 
-Follow the [five-minute demo](../README.md#five-minute-demo) to reproduce both outcomes on a fresh store. Use the [recorded correction](review.webm) for a visual reference. The examples below trace the checked-in keyboard and the held bundle through the same code.
+Follow the [five-minute demo](../README.md#five-minute-demo) to reproduce both outcomes on a fresh store. The [captioned review video](review.mp4) shows the local app resolving a hold on a synthetic invoice. The clip is silent. The [review steps](../README.md#resolve-the-held-invoice) provide a text alternative. See the [inbox before review](inbox.png) and the [mobile inbox after confirmation](mobile.png). The examples below trace the checked-in keyboard and the held bundle through the same code.
 
 ### Where the evidence comes from
 
@@ -72,7 +72,11 @@ sequenceDiagram
 
 The [decision check](../src/invoice_engine/domain/duplicates.py) includes the relevant peer, issues and financial outcome. A competing reviewer can move a matching invoice while the candidate stays at v1. If the decision changes, the API returns 409. The browser keeps the draft and asks for a fresh preview. [Direct API example](api.md#confirming-a-review)
 
+![Bundle X is highlighted on the source at 343.08 USD while the reviewer chooses its category](review.png)
+
 For this exercise Electronics adds 61.75 on the first line. The other lines contribute 0.00, 2.10 and 1.04. The reviewer can compare the two revisions after confirming the 749.59 total. A still-held correction can also produce a new revision. Only a completed revision gets a completion record in the same transaction.
+
+![Confirmed gross of 749.59 USD matches the printed total and activity lists downloads for revisions 1 and 2](confirmed.png)
 
 ## Check the OCR path
 

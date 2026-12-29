@@ -46,5 +46,5 @@ next-env.d.ts
 *.trace
 *.sql
 !src/invoice_engine/adapters/001.sql
-!docs/review.webm
+!docs/review.mp4
 *.db3

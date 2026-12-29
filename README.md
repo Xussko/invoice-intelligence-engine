@@ -7,7 +7,7 @@ Ledgerleaf shows the source line and holds the invoice with a calculated
 subtotal. A reviewer can check the order, preview the total and retrieve both
 revisions after confirmation.
 
-[Try it locally](#five-minute-demo) · [Watch the correction](docs/review.webm) · [Inspect the clean control](data/clean.pdf) · [Read the brief](docs/brief.pdf) · [Trace the code](docs/walkthrough.md)
+[Try it locally](#five-minute-demo) · [Watch the captioned review (45 sec)](docs/review.mp4) · [Inspect the clean control](data/clean.pdf) · [Read the brief](docs/brief.pdf) · [Trace the code](docs/walkthrough.md)
 
 This is an independent portfolio project built with AI assistance. Use synthetic
 documents only. The demo runs locally with a fictional tax policy and offline
@@ -77,12 +77,12 @@ displayed revision. Return using **Invoice inbox**.
 ### Resolve the held invoice
 
 1. Choose **Upload invoice**, select `work/samples/ambiguous.pdf` and click **Process invoice**. Open **BL-042-0001** if you return to the list.
-2. Select **Bundle X**. Check the source for four units at 85.77. Revision 1 shows a 684.70 subtotal. Tax and gross are pending because line L1 has no unique category.
+2. Select **Bundle X**. Check the source for four units at 85.77. Revision 1 shows a 684.70 subtotal. The invoice prints a gross of 749.59 USD. Calculated tax and gross are pending because line L1 has no unique category.
 3. For this exercise, the fictional purchase order identifies the bundle as a USB keyboard. Choose **Electronics** for L1 and enter “Order confirms a USB keyboard” under **Reason for correction**.
 4. Select **Preview changes**. At 18%, the first line contributes 61.75 tax. Check the proposed total of **749.59** before clicking **Confirm revision**.
-5. Verify revision 2 shows **684.70 net + 64.89 tax = 749.59 USD**. Expand **Activity & revisions** and use **Download revision 1** to inspect the original hold.
+5. Verify revision 2 shows **684.70 net + 64.89 tax = 749.59 USD**. Expand **Activity & revisions** and use **Download revision 1** and **Download revision 2** to compare the original hold and the saved result.
 
-![Reviewer checking invoice evidence and calculated amounts](docs/review.png)
+![Held invoice BL-042-0001 with Bundle X highlighted at 343.08 USD on the source and no unique category in the review panel](docs/review.png)
 
 Stop each process with **Ctrl+C**. Restart the same three commands and open
 the reviewed invoice again. To retrieve it with the services stopped, replace
@@ -183,7 +183,7 @@ allow loopback for Windows event-loop initialization.
 
 For the [browser tests and retry drill](docs/implementation-status.md#follow-up-verification), use a separate development store. With the three services running and samples generated, run `pnpm exec playwright install chromium --only-shell` then `pnpm test` in web. The tests create synthetic jobs.
 
-[Browser walkthrough](docs/walkthrough.md) · [Inbox screenshot](docs/inbox.png) · [Mobile view](docs/mobile.png) · [Verification log](docs/implementation-status.md) · [Hosted service proposal](docs/aws.md)
+[Browser walkthrough](docs/walkthrough.md) · [Inbox showing held and completed invoices](docs/inbox.png) · [Confirmed totals and revision history](docs/confirmed.png) · [Mobile inbox after confirmation](docs/mobile.png) · [Verification log](docs/implementation-status.md) · [Hosted service proposal](docs/aws.md)
 
 ## Configuration
 

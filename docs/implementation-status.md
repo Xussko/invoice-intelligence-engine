@@ -43,6 +43,8 @@ Combining a note-like prefix with a missing price exposed another omission. Thre
 
 Content acknowledgements now return to reference matching. A corrected copy linked to another invoice stayed held through preview and commit with zero completion records. Explicit resolution produced one event. A linked primary still under review must settle or move its claim first. The latest local run passed 88 application, eight packaged offline infrastructure and nine Chromium cases. Newman passed 11 assertions over nine requests. Its totals vary with polling. The synthetic evaluation retained 65/90 and 21/30 correct automatic results with 25 and nine held respectively, including seven and three unnecessary holds.
 
+The [captioned review](review.mp4) was recorded in the local production UI with a fresh synthetic store. It follows a 343.08 USD line with no unique category through preview and confirmation at 749.59 USD. Revision 1 stayed byte-identical and both revisions remained downloadable. Chromium played the silent 1440 × 1024 MP4 through to the end. The 390 px [mobile inbox](mobile.png) showed the completed job without horizontal overflow.
+
 ## Original acceptance evidence
 
 | ID | Status | Reproduction or remaining proof |
