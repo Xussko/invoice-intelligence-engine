@@ -1,0 +1,698 @@
+{
+  "counts": {
+    "attempts": 90,
+    "failed": 0,
+    "Vendor": 90,
+    "InvoiceID": 90,
+    "Currency": 90,
+    "InvoiceDate": 90,
+    "predicted": 419,
+    "expected": 419,
+    "matched": 419,
+    "known": 413,
+    "known_matched": 413,
+    "abstained": 0,
+    "classified": 413,
+    "extra": 0,
+    "exact": 84,
+    "review": 25,
+    "expected_holds": 18,
+    "caught": 18,
+    "unnecessary": 7,
+    "missed": 0,
+    "auto_correct": 65,
+    "auto_wrong": 0
+  },
+  "by_input": {
+    "native": {
+      "attempts": 54,
+      "failed": 0,
+      "Vendor": 54,
+      "InvoiceID": 54,
+      "Currency": 54,
+      "InvoiceDate": 54,
+      "predicted": 233,
+      "expected": 233,
+      "matched": 233,
+      "known": 227,
+      "known_matched": 227,
+      "abstained": 0,
+      "classified": 227,
+      "extra": 0,
+      "exact": 48,
+      "review": 18,
+      "expected_holds": 18,
+      "caught": 18,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 36,
+      "auto_wrong": 0
+    },
+    "skew": {
+      "attempts": 6,
+      "failed": 0,
+      "Vendor": 6,
+      "InvoiceID": 6,
+      "Currency": 6,
+      "InvoiceDate": 6,
+      "predicted": 26,
+      "expected": 26,
+      "matched": 26,
+      "known": 26,
+      "known_matched": 26,
+      "abstained": 0,
+      "classified": 26,
+      "extra": 0,
+      "exact": 6,
+      "review": 6,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 6,
+      "missed": 0,
+      "auto_correct": 0
+    },
+    "scan": {
+      "attempts": 6,
+      "failed": 0,
+      "Vendor": 6,
+      "InvoiceID": 6,
+      "Currency": 6,
+      "InvoiceDate": 6,
+      "predicted": 28,
+      "expected": 28,
+      "matched": 28,
+      "known": 28,
+      "known_matched": 28,
+      "abstained": 0,
+      "classified": 28,
+      "extra": 0,
+      "exact": 6,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 6
+    },
+    "rotated": {
+      "attempts": 6,
+      "failed": 0,
+      "Vendor": 6,
+      "InvoiceID": 6,
+      "Currency": 6,
+      "InvoiceDate": 6,
+      "predicted": 26,
+      "expected": 26,
+      "matched": 26,
+      "known": 26,
+      "known_matched": 26,
+      "abstained": 0,
+      "classified": 26,
+      "extra": 0,
+      "exact": 6,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 6
+    },
+    "mixed": {
+      "attempts": 6,
+      "failed": 0,
+      "Vendor": 6,
+      "InvoiceID": 6,
+      "Currency": 6,
+      "InvoiceDate": 6,
+      "predicted": 49,
+      "expected": 49,
+      "matched": 49,
+      "known": 49,
+      "known_matched": 49,
+      "abstained": 0,
+      "classified": 49,
+      "extra": 0,
+      "exact": 6,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 6
+    },
+    "jpeg": {
+      "attempts": 6,
+      "failed": 0,
+      "Vendor": 6,
+      "InvoiceID": 6,
+      "Currency": 6,
+      "InvoiceDate": 6,
+      "predicted": 29,
+      "expected": 29,
+      "matched": 29,
+      "known": 29,
+      "known_matched": 29,
+      "abstained": 0,
+      "classified": 29,
+      "extra": 0,
+      "exact": 6,
+      "review": 1,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 1,
+      "missed": 0,
+      "auto_correct": 5
+    },
+    "faint": {
+      "attempts": 6,
+      "failed": 0,
+      "Vendor": 6,
+      "InvoiceID": 6,
+      "Currency": 6,
+      "InvoiceDate": 6,
+      "predicted": 28,
+      "expected": 28,
+      "matched": 28,
+      "known": 28,
+      "known_matched": 28,
+      "abstained": 0,
+      "classified": 28,
+      "extra": 0,
+      "exact": 6,
+      "review": 0,
+      "expected_holds": 0,
+      "caught": 0,
+      "unnecessary": 0,
+      "missed": 0,
+      "auto_correct": 6
+    }
+  },
+  "f1": {
+    "STATIONERY": 1.0,
+    "ELECTRONICS": 1.0,
+    "FOOD_BASIC": 1.0,
+    "ACCESSORIES": 1.0,
+    "PACKAGING": 1.0
+  },
+  "macro_f1": 1.0,
+  "precision": 1.0,
+  "recall": 1.0,
+  "accuracy": 1.0,
+  "end_to_end": 1.0,
+  "cases": [
+    {
+      "id": 10,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "1167.83",
+        "58.65",
+        "1226.48"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "1167.83",
+        "58.65",
+        "1226.48"
+      ]
+    },
+    {
+      "id": 11,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "615.80",
+        "74.58",
+        "690.38"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "615.80",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 12,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "772.23",
+        "67.01",
+        "839.24"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "772.23",
+        "67.01",
+        "839.24"
+      ]
+    },
+    {
+      "id": 13,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "258.59",
+        "36.98",
+        "295.57"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "258.59",
+        "36.98",
+        "295.57"
+      ]
+    },
+    {
+      "id": 25,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "1392.45",
+        "101.02",
+        "1493.47"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "1392.45",
+        "101.02",
+        "1493.47"
+      ]
+    },
+    {
+      "id": 26,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "395.62",
+        "21.69",
+        "417.31"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "395.62",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 27,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "473.88",
+        "85.30",
+        "559.18"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "473.88",
+        "85.30",
+        "559.18"
+      ]
+    },
+    {
+      "id": 28,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "1105.94",
+        "132.48",
+        "1238.42"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "1105.94",
+        "132.48",
+        "1238.42"
+      ]
+    },
+    {
+      "id": 40,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "925.40",
+        "25.06",
+        "950.46"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "925.40",
+        "25.06",
+        "950.46"
+      ]
+    },
+    {
+      "id": 41,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "716.43",
+        "55.41",
+        "771.84"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "716.43",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 42,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "632.93",
+        "57.45",
+        "690.38"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "632.93",
+        "57.45",
+        "690.38"
+      ]
+    },
+    {
+      "id": 43,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "871.22",
+        "48.19",
+        "919.41"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "871.22",
+        "48.19",
+        "919.41"
+      ]
+    },
+    {
+      "id": 55,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "585.57",
+        "46.90",
+        "632.47"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "585.57",
+        "46.90",
+        "632.47"
+      ]
+    },
+    {
+      "id": 56,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "601.91",
+        "95.01",
+        "696.92"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "601.91",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 57,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "771.31",
+        "39.62",
+        "810.93"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "771.31",
+        "39.62",
+        "810.93"
+      ]
+    },
+    {
+      "id": 58,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "645.84",
+        "20.76",
+        "666.60"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "645.84",
+        "20.76",
+        "666.60"
+      ]
+    },
+    {
+      "id": 6,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.check_columns"
+      ],
+      "expected_totals": [
+        "675.52",
+        "61.98",
+        "737.50"
+      ],
+      "variant": "jpeg",
+      "expected": false,
+      "totals": [
+        "675.52",
+        "61.98",
+        "737.50"
+      ]
+    },
+    {
+      "id": 70,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "606.85",
+        "60.66",
+        "667.51"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "606.85",
+        "60.66",
+        "667.51"
+      ]
+    },
+    {
+      "id": 71,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "442.10",
+        "21.66",
+        "463.76"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "442.10",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 72,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "1066.44",
+        "38.24",
+        "1104.68"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "1066.44",
+        "38.24",
+        "1104.68"
+      ]
+    },
+    {
+      "id": 73,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "429.38",
+        "46.90",
+        "476.28"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "429.38",
+        "46.90",
+        "476.28"
+      ]
+    },
+    {
+      "id": 85,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "incomplete_row"
+      ],
+      "expected_totals": [
+        "770.95",
+        "121.73",
+        "892.68"
+      ],
+      "variant": "skew",
+      "expected": false,
+      "totals": [
+        "770.95",
+        "121.73",
+        "892.68"
+      ]
+    },
+    {
+      "id": 86,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "L1.category_required"
+      ],
+      "expected_totals": [
+        "677.51",
+        "78.51",
+        "756.02"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "677.51",
+        null,
+        null
+      ]
+    },
+    {
+      "id": 87,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "total.mismatch"
+      ],
+      "expected_totals": [
+        "885.58",
+        "84.81",
+        "970.39"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "885.58",
+        "84.81",
+        "970.39"
+      ]
+    },
+    {
+      "id": 88,
+      "status": "NEEDS_REVIEW",
+      "issues": [
+        "instruction_like_text"
+      ],
+      "expected_totals": [
+        "386.70",
+        "24.82",
+        "411.52"
+      ],
+      "variant": "native",
+      "expected": true,
+      "totals": [
+        "386.70",
+        "24.82",
+        "411.52"
+      ]
+    }
+  ],
+  "mode": "offline",
+  "split": "dev",
+  "seed": 42,
+  "commit": "b4464062163c184df3513ad801f6e7eca02b0576",
+  "utc": "2026-12-20T15:04:47.954595+00:00",
+  "python": "3.12.16",
+  "os": "Windows",
+  "policy": "68941727e2f38ce56580bbeb04dabeba031311f1a14e34a7f9b7c5c5e532a4c8",
+  "version": "demo-v1",
+  "prompt": null,
+  "dataset": "64c7b3c12d78fff3a6bcc558fe02e4c3dfca50e93f73d79359eca2c4ac0a8520",
+  "failures": [],
+  "pages": 96,
+  "calls": 0,
+  "tokens": 0,
+  "provider_cost_usd": "0.00",
+  "retries": 0,
+  "p50_ms": 1382,
+  "p95_ms": 2254
+}

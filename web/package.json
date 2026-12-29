@@ -1,0 +1,28 @@
+{
+  "name": "ledgerleaf",
+  "private": true,
+  "packageManager": "pnpm@11.25.0",
+  "scripts": {
+    "build": "next build --webpack",
+    "types": "tsc --noEmit",
+    "client": "openapi-typescript ../contracts/openapi.json -o api.d.ts",
+    "test": "playwright test",
+    "lint": "biome check app"
+  },
+  "dependencies": {
+    "next": "^16",
+    "react": "^19",
+    "react-dom": "^19",
+    "lucide-react": "^0.577.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "@biomejs/biome": "^2",
+    "@playwright/test": "^1.58",
+    "openapi-typescript": "^7",
+    "typescript": "~5.9",
+    "newman": "^6"
+  }
+}

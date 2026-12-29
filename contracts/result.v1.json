@@ -1,0 +1,597 @@
+{
+  "$defs": {
+    "Evidence": {
+      "additionalProperties": false,
+      "properties": {
+        "Quality": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Quality"
+        },
+        "ID": {
+          "title": "Id",
+          "type": "string"
+        },
+        "Page": {
+          "maximum": 10,
+          "minimum": 1,
+          "title": "Page",
+          "type": "integer"
+        },
+        "Text": {
+          "minLength": 1,
+          "title": "Text",
+          "type": "string"
+        },
+        "Box": {
+          "anyOf": [
+            {
+              "maxItems": 4,
+              "minItems": 4,
+              "prefixItems": [
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                },
+                {
+                  "maximum": 1,
+                  "minimum": 0,
+                  "type": "number"
+                }
+              ],
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Box"
+        },
+        "Source": {
+          "default": "native",
+          "enum": [
+            "native",
+            "ocr",
+            "textract",
+            "review"
+          ],
+          "title": "Source",
+          "type": "string"
+        }
+      },
+      "required": [
+        "ID",
+        "Page",
+        "Text"
+      ],
+      "title": "Evidence",
+      "type": "object"
+    },
+    "Line": {
+      "additionalProperties": false,
+      "properties": {
+        "LineID": {
+          "title": "Lineid",
+          "type": "string"
+        },
+        "Description": {
+          "title": "Description",
+          "type": "string"
+        },
+        "Quantity": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,12})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Quantity"
+        },
+        "UnitPrice": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,12})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Unitprice"
+        },
+        "Discount": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": "0.00",
+          "title": "Discount"
+        },
+        "SKU": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Sku"
+        },
+        "Unit": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unit"
+        },
+        "PrintedAmount": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Printedamount"
+        },
+        "Extra": {
+          "additionalProperties": {
+            "type": "string"
+          },
+          "default": {},
+          "title": "Extra",
+          "type": "object"
+        },
+        "TaxCategory": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Taxcategory"
+        },
+        "Explanation": {
+          "default": "",
+          "title": "Explanation",
+          "type": "string"
+        },
+        "Evidence": {
+          "items": {
+            "$ref": "#/$defs/Evidence"
+          },
+          "title": "Evidence",
+          "type": "array"
+        },
+        "LinePreTax": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Linepretax"
+        },
+        "TaxRate": {
+          "anyOf": [
+            {
+              "pattern": "^[0-9]{1,15}(\\.[0-9]{1,12})?$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Taxrate"
+        },
+        "TaxAmount": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Taxamount"
+        },
+        "LinePostTax": {
+          "anyOf": [
+            {
+              "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "title": "Lineposttax"
+        }
+      },
+      "required": [
+        "LineID",
+        "Description",
+        "Quantity",
+        "UnitPrice",
+        "Evidence",
+        "LinePreTax",
+        "TaxRate",
+        "TaxAmount",
+        "LinePostTax"
+      ],
+      "title": "Line",
+      "type": "object"
+    },
+    "Note": {
+      "additionalProperties": false,
+      "properties": {
+        "Source": {
+          "enum": [
+            "extracted",
+            "generated"
+          ],
+          "title": "Source",
+          "type": "string"
+        },
+        "Text": {
+          "title": "Text",
+          "type": "string"
+        }
+      },
+      "required": [
+        "Source",
+        "Text"
+      ],
+      "title": "Note",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "SchemaVersion": {
+      "const": "1.0",
+      "default": "1.0",
+      "title": "Schemaversion",
+      "type": "string"
+    },
+    "JobID": {
+      "format": "uuid",
+      "title": "Jobid",
+      "type": "string"
+    },
+    "InvoiceID": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invoiceid"
+    },
+    "FileName": {
+      "title": "Filename",
+      "type": "string"
+    },
+    "AIPromptTokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Aiprompttokens"
+    },
+    "AICompletionTokens": {
+      "anyOf": [
+        {
+          "minimum": 0,
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Aicompletiontokens"
+    },
+    "ProcessingDateTime": {
+      "format": "date-time",
+      "title": "Processingdatetime",
+      "type": "string"
+    },
+    "InvoicePreTaxTotals": {
+      "anyOf": [
+        {
+          "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invoicepretaxtotals"
+    },
+    "InvoicePostTaxTotals": {
+      "anyOf": [
+        {
+          "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invoiceposttaxtotals"
+    },
+    "InvoiceTaxTotals": {
+      "anyOf": [
+        {
+          "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invoicetaxtotals"
+    },
+    "InvoiceLineItems": {
+      "items": {
+        "$ref": "#/$defs/Line"
+      },
+      "title": "Invoicelineitems",
+      "type": "array"
+    },
+    "SpecialNotes": {
+      "items": {
+        "$ref": "#/$defs/Note"
+      },
+      "title": "Specialnotes",
+      "type": "array"
+    },
+    "Currency": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Currency"
+    },
+    "Vendor": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Vendor"
+    },
+    "InvoiceDate": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Invoicedate"
+    },
+    "PurchaseOrder": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "title": "Purchaseorder"
+    },
+    "Fields": {
+      "additionalProperties": {
+        "$ref": "#/$defs/Evidence"
+      },
+      "title": "Fields",
+      "type": "object"
+    },
+    "Printed": {
+      "additionalProperties": {
+        "pattern": "^(0|[1-9][0-9]*)\\.[0-9]{2}$",
+        "type": "string"
+      },
+      "title": "Printed",
+      "type": "object"
+    },
+    "Deltas": {
+      "additionalProperties": {
+        "pattern": "^[+-][0-9]+\\.[0-9]{2}$",
+        "type": "string"
+      },
+      "title": "Deltas",
+      "type": "object"
+    },
+    "CatalogVersion": {
+      "title": "Catalogversion",
+      "type": "string"
+    },
+    "CatalogDigest": {
+      "pattern": "^[a-f0-9]{64}$",
+      "title": "Catalogdigest",
+      "type": "string"
+    },
+    "Mode": {
+      "enum": [
+        "offline",
+        "bedrock"
+      ],
+      "title": "Mode",
+      "type": "string"
+    },
+    "Status": {
+      "enum": [
+        "COMPLETED",
+        "NEEDS_REVIEW"
+      ],
+      "title": "Status",
+      "type": "string"
+    },
+    "ResultVersion": {
+      "minimum": 1,
+      "title": "Resultversion",
+      "type": "integer"
+    },
+    "Issues": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Issues",
+      "type": "array"
+    },
+    "usage_status": {
+      "enum": [
+        "not_used",
+        "complete",
+        "incomplete"
+      ],
+      "title": "Usage Status",
+      "type": "string"
+    }
+  },
+  "required": [
+    "SchemaVersion",
+    "JobID",
+    "InvoiceID",
+    "FileName",
+    "AIPromptTokens",
+    "AICompletionTokens",
+    "ProcessingDateTime",
+    "InvoicePreTaxTotals",
+    "InvoicePostTaxTotals",
+    "InvoiceTaxTotals",
+    "InvoiceLineItems",
+    "SpecialNotes",
+    "Currency",
+    "Vendor",
+    "InvoiceDate",
+    "PurchaseOrder",
+    "Fields",
+    "Printed",
+    "Deltas",
+    "CatalogVersion",
+    "CatalogDigest",
+    "Mode",
+    "Status",
+    "ResultVersion",
+    "Issues",
+    "usage_status"
+  ],
+  "title": "Result",
+  "type": "object",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "Status": {
+            "const": "COMPLETED"
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "Issues": {
+            "maxItems": 0
+          },
+          "InvoiceLineItems": {
+            "minItems": 1
+          },
+          "Currency": {
+            "enum": [
+              "EUR",
+              "USD"
+            ]
+          },
+          "InvoiceTaxTotals": {
+            "type": "string"
+          },
+          "InvoicePostTaxTotals": {
+            "type": "string"
+          },
+          "InvoicePreTaxTotals": {
+            "type": "string"
+          },
+          "Vendor": {
+            "type": "string"
+          },
+          "InvoiceID": {
+            "type": "string"
+          },
+          "InvoiceDate": {
+            "type": "string"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "Issues": {
+            "minItems": 1
+          }
+        }
+      }
+    }
+  ]
+}
