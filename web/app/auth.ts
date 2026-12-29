@@ -42,10 +42,27 @@ export function signOut() {
   const { client_id, redirect_uri } = setup();
   location.assign(domain + "/logout?" + new URLSearchParams({ client_id, logout_uri: redirect_uri }));
 }
+function readSession(key: string) {
+  try {
+    return JSON.parse(sessionStorage.getItem(key) || "null");
+  } catch {
+    sessionStorage.removeItem(key);
+    return null;
+  }
+}
+
 export function access() {
   if (!cloud) return "";
-  const record = JSON.parse(sessionStorage.getItem(tokenKey) || "null");
-  if (!record || record.until < Date.now() + 10000) return "";
+  const record = readSession(tokenKey);
+  if (
+    typeof record?.token !== "string" ||
+    !record.token ||
+    !Number.isFinite(record.until) ||
+    record.until <= Date.now() + 10000
+  ) {
+    sessionStorage.removeItem(tokenKey);
+    return "";
+  }
   return record.token as string;
 }
 let exchange: Promise<boolean> | undefined;
@@ -55,10 +72,10 @@ export async function session(): Promise<boolean> {
   const params = new URLSearchParams(location.search);
   const code = params.get("code");
   if (!code) return !!access();
-  const saved = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+  const saved = readSession(storageKey);
   history.replaceState(null, "", location.pathname);
   sessionStorage.removeItem(storageKey);
-  if (!saved || params.get("state") !== saved.state)
+  if (!saved?.state || !saved.verifier || params.get("state") !== saved.state)
     throw new Error("Sign-in state mismatch. Start again.");
   exchange = (async () => {
     const body = new URLSearchParams({
@@ -75,7 +92,12 @@ export async function session(): Promise<boolean> {
     });
     if (!response.ok) throw new Error("Sign-in failed. Start again.");
     const result = await response.json();
-    if (!result.access_token || !Number.isFinite(result.expires_in))
+    if (
+      typeof result.access_token !== "string" ||
+      !result.access_token ||
+      !Number.isFinite(result.expires_in) ||
+      result.expires_in <= 10
+    )
       throw new Error("Invalid token response");
     sessionStorage.setItem(
       tokenKey,

@@ -15,8 +15,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteError
+from starlette.types import ASGIApp, Receive, Scope, Send
 
-from invoice_engine.adapters.document import MAX_FILE
+from invoice_engine.adapters.document import MAX_FILE, InvalidDocument, preview_image
 from invoice_engine.adapters.local import Store
 from invoice_engine.application.review import Review
 from invoice_engine.domain.catalog import DEFAULT, Policy
@@ -105,6 +106,53 @@ def kind(data):
     raise HTTPException(415, "Choose a PDF, PNG or JPEG")
 
 
+class RequestBudget:
+    """Bound actual body bytes, including chunked edits, before FastAPI parsing."""
+
+    def __init__(self, app: ASGIApp):
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send):
+        if scope["type"] != "http" or scope["method"] != "POST":
+            return await self.app(scope, receive, send)
+
+        # Read only up to the request budget. Rejecting part way through multipart
+        # parsing can otherwise leave spooled uploads for garbage collection.
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            chunk = message.get("body", b"")
+            if len(body) + len(chunk) > MAX_FILE + 65536:
+                response = JSONResponse(
+                    {
+                        "code": "too_large",
+                        "message": "Request exceeds limit",
+                        "correlation_id": scope["state"]["cid"],
+                        "fields": [],
+                    },
+                    status_code=413,
+                )
+                return await response(scope, receive, send)
+            body.extend(chunk)
+            if not message.get("more_body"):
+                break
+
+        sent = False
+
+        async def replay():
+            nonlocal sent
+            if not sent:
+                sent = True
+                payload = bytes(body)
+                body.clear()
+                return {"type": "http.request", "body": payload, "more_body": False}
+            return await receive()
+
+        await self.app(scope, replay, send)
+
+
 def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1:3000"):
     app = FastAPI(
         title="Ledgerleaf", version="1.0", docs_url="/docs" if local else None, redoc_url=None
@@ -116,6 +164,8 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
         expose_headers=["X-Pages", "Review-Decision"],
         allow_headers=["Review-Decision", "Content-Type", "Idempotency-Key", "Authorization"],
     )
+
+    app.add_middleware(RequestBudget)
 
     def error(request, status, message, fields=None):
         code = {
@@ -173,7 +223,7 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
         size = request.headers.get("content-length", "0")
         if not size.isdigit():
             return error(request, 400, "Invalid content length")
-        if int(size) > MAX_FILE + 65536:
+        if len(size) > 10 or int(size) > MAX_FILE + 65536:
             return error(request, 413, "Maximum file size is 3 MiB")
         if request.method == "POST" and request.url.path == ROOT:
             if not request.headers.get("content-type", "").startswith("multipart/form-data"):
@@ -314,6 +364,8 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
     @app.get(JOB + "/source")
     def source(request: Request, job_id: str):
         data = store.source(request.state.owner, job_id)
+        if len(data) > MAX_FILE:
+            raise HTTPException(413, "Source too large")
         return Response(
             data,
             media_type=kind(data),
@@ -322,23 +374,16 @@ def app_for(store, *, local=False, policy_path=DEFAULT, origin="http://127.0.0.1
 
     @app.get(JOB + "/preview")
     def preview(request: Request, job_id: str, page: int = Query(1, ge=1, le=10)):
-        import pypdfium2 as pdf
-        from PIL import Image, ImageOps
-
         job = store.get(request.state.owner, job_id)
         if not job["version"]:
             raise Conflict("Preview pending")
         data = store.source(request.state.owner, job_id)
-        if kind(data) == "application/pdf":
-            with pdf.PdfDocument(data) as doc:
-                if page > len(doc):
-                    raise HTTPException(404, "Page missing")
-                count = len(doc)
-                image = doc[page - 1].render(scale=1.65).to_pil().convert("RGB")
-        else:
-            count = 1
-            image = ImageOps.exif_transpose(Image.open(io.BytesIO(data))).convert("RGB")
-        image.thumbnail((1600, 2000))
+        try:
+            image, count = preview_image(data, page)
+        except IndexError as exc:
+            raise HTTPException(404, "Page missing") from exc
+        except InvalidDocument as exc:
+            raise HTTPException(422, "Cannot preview this document") from exc
         out = io.BytesIO()
         image.save(out, "JPEG", quality=90)
         return Response(out.getvalue(), media_type="image/jpeg", headers={"X-Pages": str(count)})

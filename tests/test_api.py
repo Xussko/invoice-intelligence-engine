@@ -157,3 +157,120 @@ def test_crash_exhaustion_and_replay(system):
         assert c.post(url + "/retry").status_code == 202
     assert work(store).Status == "COMPLETED"
     assert c.get(url).json()["attempt"] == 4
+
+
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "huge_pdf",
+        "many_pages",
+        "total_pixels",
+        "bad_pdf",
+        "huge_png",
+        "animated",
+        "bytes",
+        "valid_png",
+    ],
+)
+def test_preview_limits_before_decode(system, monkeypatch, kind):
+    import io
+
+    from PIL import Image
+    from pypdf import PdfWriter
+
+    from invoice_engine.adapters import document
+
+    store, client = system
+    url = post(client).headers["location"]
+    work(store, url.rsplit("/", 1)[-1])
+    out = io.BytesIO()
+    if kind in ("huge_pdf", "many_pages", "total_pixels"):
+        doc = PdfWriter()
+        for _ in range({"huge_pdf": 1, "many_pages": 11, "total_pixels": 3}[kind]):
+            side = {"huge_pdf": 4100, "many_pages": 120, "total_pixels": 2100}[kind]
+            doc.add_blank_page(width=side, height=side)
+        doc.write(out)
+    elif kind == "bad_pdf":
+        out.write(b"%PDF-truncated")
+    elif kind == "bytes":
+        out.write(clean + b" " * document.MAX_FILE)
+    else:
+        image = Image.new("L", (8001 if kind == "huge_png" else 160, 100))
+        if kind == "animated":
+            image.save(out, "PNG", save_all=True, append_images=[Image.new("L", image.size, 200)])
+        else:
+            image.save(out, "PNG")
+    data = out.getvalue()
+    monkeypatch.setattr(store, "source", lambda *_: data)
+    if kind == "valid_png":
+        assert client.get(url + "/preview").content.startswith(bytes.fromhex("ffd8"))
+        assert client.get(url + "/preview?page=2").status_code == 404
+        return
+
+    def forbidden(*args, **kwargs):
+        pytest.fail("Decoded before enforcing document limits")
+
+    monkeypatch.setattr(document.pdf.PdfPage, "render", forbidden)
+    monkeypatch.setattr(Image.Image, "convert", forbidden)
+    assert client.get(url + "/preview").status_code == 422
+
+
+def test_request_size_before_form_parsing(system):
+    _, client = system
+    assert (
+        client.post(
+            ROOT,
+            headers={
+                "content-type": "multipart/form-data; boundary=x",
+                "content-length": "9" * 5100,
+            },
+            content=b"",
+        ).status_code
+        == 413
+    )
+    assert (
+        client.post(
+            ROOT + "/fake/reviews", content=iter([b" " * 3200000, b" " * 200000])
+        ).status_code
+        == 413
+    )
+
+
+def test_owner_roles_and_sanitized_failure(system, monkeypatch, capsys):
+    store, client = system
+    url = post(client).headers["location"]
+    work(store, url.rsplit("/", 1)[-1])
+    claims = {"sub": "someone", "token_use": "access"}
+    app = app_for(store)
+
+    @app.middleware("http")
+    async def inject(request, call_next):
+        request.scope["aws.event"] = {"requestContext": {"authorizer": {"jwt": {"claims": claims}}}}
+        return await call_next(request)
+
+    cloud = TestClient(app)
+    for suffix in ("", "/preview", "/result?version=1", "/source", "/events"):
+        assert cloud.get(url + suffix).status_code == 404
+    assert cloud.get(ROOT).json()["items"] == []
+    edit = {
+        "expected_version": 1,
+        "reason": "Verified synthetic document",
+        "changes": [{"field": "Vendor", "value": "Other"}],
+    }
+    assert cloud.post(url + "/reviews", json=edit).status_code == 403
+    assert cloud.post(url + "/retry").status_code == 403
+    claims["cognito:groups"] = "[reviewer,operator]"
+    assert cloud.post(url + "/reviews", json=edit).status_code == 404
+    assert cloud.post(url + "/retry").status_code == 404
+    claims.update(sub="local", token_use="id")
+    assert cloud.get(url).status_code == 401
+    claims.update(token_use="access")
+    assert cloud.get(url).status_code == 200
+
+    def reject(*args):
+        raise RuntimeError("SYNTHETIC-PRIVATE-ROW")
+
+    monkeypatch.setattr(store, "source", reject)
+    failed = client.get(url + "/source")
+    assert failed.status_code == 500
+    assert "SYNTHETIC-PRIVATE-ROW" not in failed.text + capsys.readouterr().out

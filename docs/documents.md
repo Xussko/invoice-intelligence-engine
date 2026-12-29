@@ -7,3 +7,18 @@ PDFium reads text and positions on each page. Less than 40 characters or replace
 The parser runs in a subprocess with a 90 second deadline and additional Linux CPU and virtual memory limits. This is incomplete isolation. It cannot authenticate hidden PDF text, guarantee detection of omitted rows or protect the host from every malicious decoder input. Windows has no process memory limit here. Use a disposable container and synthetic files. Review any unfamiliar layout before relying on a result.
 
 ReportLab supplies Bitstream Vera for generated documents under the bundled font license. Tesseract and tessdata_fast use Apache 2.0. pypdfium2 bundles PDFium and third party notices. Keep upstream licenses when redistributing binaries. The sample embeds a subset of Vera.
+
+## Review image limits
+
+Local extraction, preflight for expense analysis and page previews share a
+3 MiB document limit. PDFs accept 1–10 pages of 10–3,200 points per side and
+50 million pixels across all pages at 2.5x. Single-frame PNG and JPEG inputs
+have an 8,000 pixel side limit and a 16 million pixel area limit. The preview
+validates all page dimensions before rendering the requested page, caps that
+render at 1,600 by 2,000 and serializes access to PDFium in the HTTP process.
+Missing pages return 404 and invalid preview documents return 422. The API also
+counts incoming POST bytes before parsing with 64 KiB for the form envelope.
+
+The offline extraction worker runs its parser in a disposable process.
+Native preview parsing runs inside the API and remains dependent on the
+host's resource limits and parser updates. Use only synthetic documents here.

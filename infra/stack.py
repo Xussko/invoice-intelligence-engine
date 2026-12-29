@@ -140,21 +140,31 @@ class InvoiceStack(Stack):
             },
         )
         for function in (api, worker):
-            table.grant(
-                function,
-                "dynamodb:GetItem",
-                "dynamodb:Query",
-                "dynamodb:PutItem",
-                "dynamodb:ConditionCheckItem",
-            )
             function.add_to_role_policy(
                 iam.PolicyStatement(
-                    actions=["dynamodb:Query"], resources=[table.table_arn + "/index/*"]
+                    actions=["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:ConditionCheckItem"],
+                    resources=[table.table_arn],
                 )
             )
-            bucket.grant_read(function, "source/*")
-            bucket.grant_read(function, "results/*")
+            for prefix in ("source/*", "results/*"):
+                function.add_to_role_policy(
+                    iam.PolicyStatement(
+                        actions=["s3:GetObject"], resources=[bucket.arn_for_objects(prefix)]
+                    )
+                )
             bucket.grant_put(function, "results/*")
+        # Only the HTTP inbox reads these indexes. Recovery uses the dispatch
+        # role and its separate pending-index grant.
+        api.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["dynamodb:Query"],
+                resources=[
+                    table.table_arn,
+                    table.table_arn + "/index/owner",
+                    table.table_arn + "/index/scope_status",
+                ],
+            )
+        )
         api.add_to_role_policy(
             iam.PolicyStatement(
                 actions=["dynamodb:DeleteItem"],

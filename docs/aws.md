@@ -56,3 +56,11 @@ The build verifies locked hashes and ELF libraries, then archives application co
 ## Cost exercise, 20 December 2026
 
 For illustration only, 10 invoices with two pages each at the [Oregon Analyze Expense example rate](https://aws.amazon.com/textract/pricing/) of USD 0.01 per page would cost USD 0.20 for OCR before retries. At hypothetical model ceilings of USD 5 per million input and USD 15 per million output tokens, 100,000 input and 15,000 output tokens add USD 0.725. This is a workload example, not a cap. Confirm [model prices](https://aws.amazon.com/bedrock/pricing/), [Lambda](https://aws.amazon.com/lambda/pricing/), [gateway](https://aws.amazon.com/api-gateway/pricing/), [storage](https://aws.amazon.com/s3/pricing/), [database](https://aws.amazon.com/dynamodb/pricing/) and [monitoring](https://aws.amazon.com/cloudwatch/pricing/) plus messaging, authentication and data transfer in the actual region. Idle alarms, stored versions and backups can incur charges. Configure budget alerts and stop manually at the approved limit. Alerts do not cap spending.
+
+The gateway reads the owner and scope_status indexes for the inbox and queries
+the table for history. Dispatch queries the pending index. API and worker read
+only source and result objects by key. The API can upload sources and both
+roles can stage results. The transaction-only DeleteItem condition permits
+review rekeying. Offline template assertions check these grants, JWT routes,
+bucket settings and table recovery. Validate effective role policies in an
+approved environment before enabling a hosted deployment.

@@ -51,3 +51,22 @@ test("PKCE binds the code to this tab, rejects changed state and clears access",
   assert.equal(auth.access(), "");
   assert.equal(target.pathname, "/logout");
 });
+
+test("Expired and malformed tab sessions are discarded before API requests", async () => {
+  const key = "ledgerleaf.session";
+  for (const value of [
+    "{",
+    JSON.stringify({ token: "example" }),
+    JSON.stringify({ token: "example", until: Date.now() - 1000 }),
+    JSON.stringify({ token: 12, until: Date.now() + 300000 }),
+  ]) {
+    storage.set(key, value);
+    assert.equal(auth.access(), "");
+    assert.equal(storage.has(key), false);
+  }
+  location.search = "?code=example";
+  storage.set("ledgerleaf.oauth", "{");
+  await assert.rejects(auth.session(), /state mismatch/);
+  assert.equal(location.search, "");
+  assert.equal(storage.has("ledgerleaf.oauth"), false);
+});

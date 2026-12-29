@@ -156,3 +156,18 @@ and legacy receipts count toward it. Repeating a receipt adds no usage.
 Offline tests cover all three interruption boundaries, stale and foreign
 leases, rejection before send and a successful result. See the model
 boundary for the distinction between reservations and confirmed responses.
+
+### Offline security checks
+
+The preview boundary test exercised an oversized page, excess page count,
+cumulative pixel overflow, malformed PDF, oversized raster, animation and
+byte overflow. It guarded rendering and conversion to catch premature
+allocation. The first run reproduced nine failures across preview and
+request checks. The final 138 application tests and 62 packaged infrastructure
+tests passed, including simulated gateway claims, cross-owner reads and
+mutations, sanitized failures, pre-provider input limits and synthesis of
+the restricted worker and gateway policies. PKCE and corrupt or expired
+session tests passed against offline browser storage and a stub exchange.
+The tracked file scanner covers additional sensitive names and token patterns.
+Its pattern coverage is finite. Native parser containment, hosted authorization
+and package vulnerability monitoring require separate operational checks.

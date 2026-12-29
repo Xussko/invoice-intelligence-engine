@@ -12,6 +12,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from invoice_engine.adapters.bedrock import update_attempt
+from invoice_engine.adapters.document import read
 from invoice_engine.application.review import Review, correct
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Completion, Invoice, Result, ResultSummary
@@ -195,7 +196,7 @@ class Store:
         }
 
     def source(self, owner, jid):
-        return (self.files / self.get(owner, jid)["id"]).read_bytes()
+        return read(self.files / self.get(owner, jid)["id"])
 
     def review(self, owner, jid, edit: Review, preview=False, *, decision=None):
         with self.tx() as db:

@@ -2,8 +2,10 @@
 
 import io
 import re
-from contextlib import closing
+from contextlib import closing, contextmanager
+from math import isfinite
 from pathlib import Path
+from threading import Lock
 
 import pypdfium2 as pdf
 from PIL import Image, ImageOps
@@ -57,36 +59,79 @@ def native(page, n: int) -> list[Evidence]:
     return lines
 
 
-def extract(data: bytes) -> list[Evidence]:
-    if len(data) > MAX_FILE:
-        raise InvalidDocument("File exceeds 3 MiB")
-    if data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
-        try:
-            with Image.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as image:
-                if (
-                    max(image.size) > 8000
-                    or image.width * image.height > 16000000
-                    or getattr(image, "n_frames", 1) != 1
-                ):
-                    raise InvalidDocument("Unsupported image dimensions")
-                rgb = ImageOps.exif_transpose(image).convert("RGB")
-        except (OSError, Image.DecompressionBombError, ValueError) as exc:
-            raise InvalidDocument("Invalid raster image") from exc
-        return recognize(rgb, 1)
-    if not data.startswith(b"%PDF-"):
+# PDFium is process-global. API previews share a process across request threads.
+_render_lock = Lock()
+
+
+@contextmanager
+def checked_pdf(data: bytes):
+    if len(data) > MAX_FILE or not data.startswith(b"%PDF-"):
         raise InvalidDocument("Expected a PDF up to 3 MiB")
     try:
         with pdf.PdfDocument(data) as doc:
             if not 1 <= len(doc) <= 10:
                 raise InvalidDocument("Expected 1 to 10 pages")
-            rows = []
+            # Check the full document before allocating a bitmap for any page.
             budget = MAX_PIXELS
             for i in range(len(doc)):
-                page = doc[i]
-                w, h = page.get_size()
-                budget -= int(w * h * 6.25)
-                if min(w, h) < 10 or max(w, h) > 3200 or budget < 0:
-                    raise InvalidDocument("Page dimensions exceed limit")
+                with closing(doc[i]) as page:
+                    w, h = page.get_size()
+                    if not (isfinite(w) and isfinite(h) and min(w, h) >= 10 and max(w, h) <= 3200):
+                        raise InvalidDocument("Unsupported page dimensions")
+                    budget -= w * h * 6.25
+                    if budget < 0:
+                        raise InvalidDocument("Document pixel budget exceeded")
+            yield doc
+    except pdf.PdfiumError as exc:
+        raise InvalidDocument("Unreadable or locked PDF") from exc
+
+
+@contextmanager
+def checked_image(data: bytes):
+    if len(data) > MAX_FILE or not data.startswith((b"\x89PNG\r\n\x1a\n", b"\xff\xd8\xff")):
+        raise InvalidDocument("Expected a PNG or JPEG up to 3 MiB")
+    try:
+        with Image.open(io.BytesIO(data), formats=["PNG", "JPEG"]) as image:
+            if (
+                max(image.size) > 8000
+                or image.width * image.height > 16000000
+                or getattr(image, "n_frames", 1) != 1
+            ):
+                raise InvalidDocument("Unsupported image dimensions")
+            yield image
+    except (OSError, Image.DecompressionBombError, ValueError) as exc:
+        raise InvalidDocument("Invalid raster image") from exc
+
+
+def preview_image(data: bytes, page: int):
+    if data.startswith(b"%PDF-"):
+        with _render_lock, checked_pdf(data) as doc:
+            if not 1 <= page <= len(doc):
+                raise IndexError
+            with closing(doc[page - 1]) as source:
+                scale = min(1.65, 1600 / source.get_width(), 2000 / source.get_height())
+                image = source.render(scale=scale).to_pil().convert("RGB")
+                count = len(doc)
+    else:
+        if page != 1:
+            raise IndexError
+        with checked_image(data) as source_image:
+            source_image.draft("RGB", (1600, 2000))
+            image = ImageOps.exif_transpose(source_image).convert("RGB")
+            count = 1
+    image.thumbnail((1600, 2000))
+    return image, count
+
+
+def extract(data: bytes) -> list[Evidence]:
+    if not data.startswith(b"%PDF-"):
+        with checked_image(data) as image:
+            rgb = ImageOps.exif_transpose(image).convert("RGB")
+        return recognize(rgb, 1)
+    with checked_pdf(data) as doc:
+        rows = []
+        for i in range(len(doc)):
+            with closing(doc[i]) as page:
                 lines = native(page, i + 1)
                 if lines and (regions := images(page)):
                     lines = mixed(page, i + 1, lines, regions)
@@ -94,6 +139,4 @@ def extract(data: bytes) -> list[Evidence]:
                     raster = page.render(scale=2.5).to_pil().convert("RGB")
                     lines = recognize(raster, i + 1) or lines
                 rows.extend(lines)
-            return rows
-    except pdf.PdfiumError as exc:
-        raise InvalidDocument("Unreadable or locked PDF") from exc
+        return rows

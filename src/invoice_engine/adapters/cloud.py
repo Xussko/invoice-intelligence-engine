@@ -15,6 +15,7 @@ from invoice_engine.domain.contracts import Completion, Invoice, Result, ResultS
 from invoice_engine.domain.duplicates import Conflict, identity, pending_copy, reviewed, revision
 
 from .bedrock import PROMPT_VERSION, update_attempt
+from .document import MAX_FILE
 from .local import now
 
 
@@ -38,7 +39,13 @@ class Cloud:
         if data is not None:
             self.s3.put_object(Bucket=self.bucket, Key=path, Body=data)
             return path
-        return self.s3.get_object(Bucket=self.bucket, Key=path)["Body"].read()
+        stream = self.s3.get_object(Bucket=self.bucket, Key=path)["Body"]
+        try:
+            if path.startswith("source/"):
+                return stream.read(MAX_FILE + 1)
+            return stream.read()
+        finally:
+            stream.close()
 
     def read(self, pk, sk="META"):
         row = self.db.get_item(

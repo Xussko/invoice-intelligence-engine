@@ -1,6 +1,5 @@
 """HTTP adapter, durable dispatch and bounded asynchronous expense workflow."""
 
-import io
 import json
 import os
 import random
@@ -9,11 +8,9 @@ from hashlib import sha256
 from uuid import UUID
 
 import boto3
-import pypdfium2 as pdf
 from botocore.config import Config
 from botocore.exceptions import BotoCoreError, ClientError
 from mangum import Mangum
-from PIL import Image
 
 from invoice_engine.adapters.bedrock import (
     PROMPT_VERSION,
@@ -24,6 +21,7 @@ from invoice_engine.adapters.bedrock import (
     totals,
 )
 from invoice_engine.adapters.cloud import Cloud, pack, unpack
+from invoice_engine.adapters.document import InvalidDocument, checked_image, checked_pdf
 from invoice_engine.adapters.expense import normalize, pages
 from invoice_engine.domain.catalog import Policy
 from invoice_engine.domain.contracts import Invoice
@@ -74,20 +72,15 @@ def dispatch(event, context):
 
 
 def valid(data):
-    if data.startswith(b"%PDF-"):
-        with pdf.PdfDocument(data) as doc:
-            if not 1 <= len(doc) <= 10:
-                return False
-            sizes = [doc[i].get_size() for i in range(len(doc))]
-            return (
-                max(max(s) for s in sizes) <= 3200
-                and sum(w * h * 6.25 for w, h in sizes) <= 50000000
-            )
-    with Image.open(io.BytesIO(data), formats=["JPEG", "PNG"]) as image:
-        if max(image.size) > 8000 or image.width * image.height > 16000000:
-            return False
-        image.verify()
-    return True
+    try:
+        if data.startswith(b"%PDF-"):
+            with checked_pdf(data):
+                return True
+        with checked_image(data) as image:
+            image.verify()
+        return True
+    except InvalidDocument:
+        return False
 
 
 def fail(store, job, error):
@@ -100,10 +93,7 @@ def advance(store, job, textract, model_factory=configured):
     jid = job["id"]
     if not job.get("extracted"):
         if not job.get("ocr"):
-            try:
-                if not valid(store.blob("source/" + jid)):
-                    return fail(store, job, "invalid_document")
-            except (pdf.PdfiumError, ValueError, OSError, Image.DecompressionBombError):
+            if not valid(store.blob("source/" + jid)):
                 return fail(store, job, "invalid_document")
             token = sha256(f"{jid}-{job['cycle']}".encode()).hexdigest()
             response = textract.start_expense_analysis(
@@ -244,4 +234,9 @@ def process(store, message, textract, model_factory=configured):
 
 def worker(event, context):
     for record in event["Records"]:
-        process(backend(), json.loads(record["body"]), client("textract"))
+        try:
+            process(backend(), json.loads(record["body"]), client("textract"))
+        except Exception:  # noqa: BLE001 - sanitize before the Lambda runtime logs the failure
+            # Lambda logs uncaught messages and their exception chains. Payload
+            # and provider diagnostics can contain document text or identifiers.
+            raise RuntimeError("Invoice worker delivery failed") from None

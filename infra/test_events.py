@@ -207,3 +207,59 @@ def test_end_to_end_cloud_recovery_and_duplicate_delivery(store, monkeypatch, ca
     assert store.read("J#" + jid, "DONE#1") and not store.read("J#" + jid, "DONE#2")
     logs = capsys.readouterr().out
     assert "InputTokens" in logs and "Printer paper" not in logs and "one.pdf" not in logs
+
+
+def test_delivery_errors_suppress_untrusted_payload(monkeypatch, capsys):
+    import traceback
+
+    from invoice_engine.entrypoints import cloud
+
+    def unexpected(*args):
+        raise ValueError("PRIVATE-SYNTHETIC-LINE")
+
+    monkeypatch.setattr(cloud, "backend", lambda: object())
+    monkeypatch.setattr(cloud, "client", lambda name: object())
+    monkeypatch.setattr(cloud, "process", unexpected)
+    event = {"Records": [{"body": json.dumps({"id": "PRIVATE-SYNTHETIC-LINE"})}]}
+    with pytest.raises(RuntimeError, match="worker delivery failed") as error:
+        cloud.worker(event, None)
+    captured = capsys.readouterr()
+    assert (
+        "PRIVATE-SYNTHETIC-LINE"
+        not in "".join(traceback.format_exception(error.value)) + captured.out + captured.err
+    )
+
+
+@pytest.mark.parametrize(
+    "variant", ["oversized", "tiny_pdf", "animation", "tall", "total", "huge", "truncated"]
+)
+def test_provider_limits_before_start(store, variant):
+    import io
+    from unittest.mock import Mock
+
+    from PIL import Image
+    from pypdf import PdfWriter
+
+    from invoice_engine.adapters.document import MAX_FILE
+
+    output = io.BytesIO()
+    if variant == "oversized":
+        output.write(Path("data/clean.pdf").read_bytes() + b" " * MAX_FILE)
+    elif variant == "animation":
+        image = Image.new("L", (32, 32))
+        image.save(output, "PNG", save_all=True, append_images=[Image.new("L", image.size, 200)])
+    elif variant == "truncated":
+        output.write(b"%PDF-malformed")
+    elif variant == "tall":
+        Image.new("L", (10, 8001)).save(output, "PNG")
+    else:
+        doc = PdfWriter()
+        for _ in range(3 if variant == "total" else 1):
+            side = {"tiny_pdf": 5, "total": 2100, "huge": 4100}[variant]
+            doc.add_blank_page(width=side, height=side)
+        doc.write(output)
+    jid = store.submit("sample", "sample.pdf", output.getvalue(), Policy.read())
+    service = Mock()
+    process(store, {"id": jid, "generation": 1}, service)
+    assert store.read("J#" + jid)["error"] == "invalid_document"
+    service.start_expense_analysis.assert_not_called()

@@ -83,7 +83,50 @@ def test_gateway_rekey_grant(template):
     assert all("dynamodb:DeleteItem" not in s["Action"] for s in statements("worker"))
     for action in ("dynamodb:PutItem", "dynamodb:ConditionCheckItem"):
         assert any(
-            action in s["Action"] and s["Effect"] == "Allow" and table_arn in s["Resource"]
+            action in s["Action"] and s["Effect"] == "Allow" and s["Resource"] == table_arn
             for s in gateway
-            if isinstance(s["Resource"], list)
         )
+
+    worker = statements("worker")
+    assert all("dynamodb:Query" not in s["Action"] for s in worker)
+    queries = [s["Resource"] for s in gateway if "dynamodb:Query" in s["Action"]]
+    assert len(queries) == 1 and table_arn in queries[0]
+    assert len(queries[0]) == 3
+    for field in ("owner", "scope_status"):
+        assert "/index/" + field in str(queries[0])
+    for role in (worker, gateway):
+        assert all("s3:List" not in str(s["Action"]) for s in role)
+        for statement in role:
+            if "s3:GetObject" in statement["Action"]:
+                assert any(
+                    prefix in str(statement["Resource"]) for prefix in ("source/*", "results/*")
+                )
+    assert all(
+        "s3:PutObject" not in s["Action"] or "source/*" not in str(s["Resource"]) for s in worker
+    )
+    assert all("bedrock:" not in str(s["Action"]) for s in gateway + worker)
+    for route in template.find_resources("AWS::ApiGatewayV2::Route").values():
+        config = route["Properties"]
+        if "/v1/" in config["RouteKey"]:
+            assert config["AuthorizationType"] == "JWT"
+            assert config["AuthorizationScopes"] == ["openid"]
+
+
+def test_browser_auth_and_storage_boundary(template):
+    (browser,) = template.find_resources("AWS::Cognito::UserPoolClient").values()
+    settings = browser["Properties"]
+    assert not settings.get("GenerateSecret", False)
+    assert settings["AllowedOAuthFlows"] == ["code"]
+    assert settings["AllowedOAuthScopes"] == ["openid"]
+    routes = [r["Properties"] for r in template.find_resources("AWS::ApiGatewayV2::Route").values()]
+    assert any("/v1/" in r["RouteKey"] and r["AuthorizationType"] == "JWT" for r in routes)
+    assert all(
+        r.get("AuthorizationType") == "JWT" or r["RouteKey"] == "GET /healthz" for r in routes
+    )
+    template.has_resource_properties(
+        "AWS::DynamoDB::Table",
+        {"PointInTimeRecoverySpecification": {"PointInTimeRecoveryEnabled": True}},
+    )
+    template.has_resource_properties(
+        "AWS::S3::Bucket", {"VersioningConfiguration": {"Status": "Enabled"}}
+    )

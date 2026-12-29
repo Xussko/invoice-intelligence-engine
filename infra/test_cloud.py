@@ -453,3 +453,21 @@ def test_original_publication_during_acknowledgement(store, monkeypatch):
     assert store.result("a", copy_id) == old and not store.read("J#" + copy_id, "DONE#2")
     assert commit(store, "a", copy_id, packet).Status == "COMPLETED"
     assert store.read("J#" + copy_id, "DONE#2")
+
+
+def test_foreign_completed_record_is_private(store):
+    row = publish(store, "owner-check", invoice())
+    jid = str(row.JobID)
+    for read in (
+        lambda: store.get("other", jid),
+        lambda: store.result("other", jid, 1),
+        lambda: store.timeline("other", jid, 0, 10),
+        lambda: store.source("other", jid),
+        lambda: store.retry("other", jid),
+        lambda: store.review("other", jid, reference("another"), True),
+        lambda: store.review("other", jid, reference("another")),
+    ):
+        with pytest.raises(KeyError):
+            read()
+    assert store.history("other", None, 20, None)[0] == []
+    assert store.result("a", jid, 1) == row
