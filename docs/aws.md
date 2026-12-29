@@ -2,26 +2,37 @@
 
 **Offline template only.** No resources have been provisioned. Treat the following as an unverified rehearsal until a sandbox owner approves the region, spending limit, identity and exact model. Never use real invoices.
 
+This diagram follows one upload through the proposed AWS stack. In the
+[local demo](../README.md#five-minute-demo), SQLite holds the queue and local
+PDFium and Tesseract supply the source evidence.
+
 ```mermaid
-flowchart LR
-  P[Authenticated client] --> A[HTTP API JWT]
-  A --> H[Gateway Lambda]
-  H --> S[(Private S3)]
-  H --> D[(Records)]
-  D -->|work dispatch inserts| F[Dispatch]
-  R[Two minute schedule] --> F
-  F --> W[Work queue]
-  W --> L[Worker]
-  L --> T[Textract expense]
-  T --> N[SNS]
-  N --> C[Callback queue]
-  C --> L
-  L --> M[Bedrock Converse]
-  L --> S
-  L --> D
-  C --> Q[Dead letters]
-  W --> Q
+flowchart TD
+    Client["Cognito access token"] --> Gateway["HTTP API verifies JWT"]
+    Gateway --> API["API checks owner and role"]
+    API --> Source[("S3 sources")]
+    API --> Meta[("DynamoDB jobs and events")]
+    Meta -->|New dispatch rows| Dispatch["Dispatch Lambda"]
+    Timer["Scheduled recovery"] --> Dispatch
+    Dispatch --> Work["Work queue"]
+    Work --> Worker["Worker Lambda"]
+    Worker -->|Start and poll| Expense["Textract expense OCR"]
+    Expense --> Topic["SNS notifications"]
+    Topic --> Callback["Callback queue"]
+    Callback --> Worker
+    Worker -->|Approved model| Model["Bedrock model"]
+    Worker --> Artifacts[("S3 facts and results")]
+    Worker -->|Conditional commit| Meta
 ```
+
+Every two minutes the dispatcher checks the pending index for overdue work.
+The worker reads the source for validation and loads staged evidence between
+steps. S3 supplies the original bytes to Textract. Review uses the API and the
+same stored facts and policy. The worker and API store version pointers and
+completion records in DynamoDB. The stream filter forwards work dispatches.
+Both processing queues have dead-letter handling. See the
+[handlers](../src/invoice_engine/entrypoints/cloud.py) and
+[offline stack definitions](../infra/stack.py).
 
 ## Build first
 

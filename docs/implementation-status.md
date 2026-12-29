@@ -185,3 +185,19 @@ Frozen contract generation, the production static build, two auth cases,
 12 Newman assertions and all 15 browser cases passed locally. A locked
 offline build used the existing cached web dependencies. The repository
 retains read-only CI permissions and locked client and Python inputs.
+
+## Clean documentation walkthrough
+
+A fresh Windows checkout of a63d9f1 installed the locked Python environment
+and all 208 web packages into new directories using cached packages. The CLI
+returned 111.30 net, 15.65 tax and 126.95 gross on the checked-in PDF. The built
+browser client showed the same amounts. The seeded Bundle X invoice held tax
+and gross pending. Preview and confirmation returned 684.70 net, 64.89 tax
+and 749.59 gross. The original download stayed intact. A process restart and
+a stopped-server CLI retrieval confirmed that SQLite retained both revisions.
+
+Mermaid diagrams rendered locally for the overall flow, OCR branching,
+review confirmation and proposed AWS stack. The tested path uses native
+Windows services. The Ubuntu CI container job covers Compose building,
+startup, batch processing and shutdown. Compose browser review and volume
+restart were outside that job and the local Windows walkthrough.
