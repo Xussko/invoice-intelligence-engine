@@ -25,6 +25,7 @@ COPY contracts contracts
 COPY data data
 COPY tests tests
 COPY tools/demo.py tools/demo.py
+COPY tools/scan.py tools/scan.py
 RUN uv sync --locked --no-editable
 USER ledger
 CMD ["python","-m","pytest","-q"]

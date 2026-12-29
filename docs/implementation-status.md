@@ -171,3 +171,17 @@ session tests passed against offline browser storage and a stub exchange.
 The tracked file scanner covers additional sensitive names and token patterns.
 Its pattern coverage is finite. Native parser containment, hosted authorization
 and package vulnerability monitoring require separate operational checks.
+
+### Repository hygiene verification
+
+Reviewed the tracked tree and reachable branch history with location-only
+scanning. The generated frontend, packaged function, synthetic PDFs,
+screenshots and a frame sample of the demonstration video were included.
+The public media are intentional examples. The tracked-file gate now
+rejects sensitive configuration names, database companions, symlinks and
+more token patterns. The container test image includes the scanner for
+its synthetic checks. The original SQL migration remains tracked.
+Frozen contract generation, the production static build, two auth cases,
+12 Newman assertions and all 15 browser cases passed locally. A locked
+offline build used the existing cached web dependencies. The repository
+retains read-only CI permissions and locked client and Python inputs.
